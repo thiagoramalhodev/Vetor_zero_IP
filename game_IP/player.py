@@ -2,7 +2,8 @@ import pygame as pg
 from animacao import load_strip, Animation
 from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, ALTURA, VEL_MAX_QUEDA,
                       TEMPO_DESCER, VEL_DESCER, COR_PLAYER_DASH, VEL_DASH, DASH_COOLDOWN,
-                      TEMPO_DASH, TEMPO_COYOTE, PULOS_NO_AR, VEL_PULO_DUPLO, TEMPO_INVENCIVEL_DASH)
+                      TEMPO_DASH, TEMPO_COYOTE, PULOS_NO_AR, VEL_PULO_DUPLO, TEMPO_INVENCIVEL_DASH, TEMPO_DASH, TEMPO_COYOTE, PULOS_NO_AR, VEL_PULO_DUPLO, TEMPO_INVENCIVEL_DASH,
+                      VEL_CORTE_PULO, VIDA_MAXIMA, TEMPO_INVENCIVEL_DANO, TEMPO_BUFFER_PULO)
 from pathlib import Path
 # (adicionado por everton para desenhar o player)
 PASTA_PLAYER = Path(__file__).parent / "assets" / "player"
@@ -48,8 +49,13 @@ class Player:
         # mesma logica do pulo para não dar varios de uma vez so de segurar o botão (A ou D e SHIFT).
         self.dash_antes = False
         self.direcao_dash = 1
-        # quantos pulos extras (pulo duplo) ainda restam no ar
         self.pulos_no_ar = PULOS_NO_AR
+        self.pulando = False
+        self.vida_maxima = VIDA_MAXIMA
+        self.vida = VIDA_MAXIMA
+        self.vivo = True
+        self.tempo_invencivel = 0
+        self.tempo_buffer_pulo = 0
 
         # animação de corrida (8 frames, vinda do PixelLab) (adicionado por everton para desenhar o player)
         # carrega as animações que existirem na pasta (as que faltam são ignoradas) (adcionado por everton)
@@ -70,11 +76,14 @@ class Player:
         # linha dos pés dentro da imagem (usa a corrida como referência)
         self.pe_y = max(f.get_bounding_rect(
         ).bottom for f in self.anims["run"].frames)
+
     # limite_esq/limite_dir: até onde o player pode andar na horizontal.
     # por padrão é a tela, mas a sala atual pode passar a sua própria largura.
     # altura_mapa: altura da sala, usada para saber quando o player caiu para fora dela.
 
     def update(self, dt, solidos, plataformas, limite_esq=0, limite_dir=LARGURA, altura_mapa=ALTURA):
+        if not self.vivo:  # morre cabou ne papi
+            return
         # teclas
         # identificar pressionamento de tecla e qual tecla foi apertada
         teclas = pg.key.get_pressed()
@@ -94,49 +103,61 @@ class Player:
 
         descer = baixo and espaco_apertou
         pulo = (espaco_apertou and not baixo) or w_apertou
-        # ========================================
-        # velocidade na horizontal (esquerda ou direita)
-        self.vel.x = (direita - esquerda) * self.velocidade
+
+        if pulo:
+            self.tempo_buffer_pulo = TEMPO_BUFFER_PULO
+        else:
+            self.tempo_buffer_pulo = max(0, self.tempo_buffer_pulo - dt)
+        pulo_pedido = self.tempo_buffer_pulo > 0
+
         if self.tempo_descer > 0:
             self.tempo_descer -= dt
         if self.dash_cooldown > 0:  # cooldown do dash kk
             self.dash_cooldown -= dt
+        if self.tempo_invencivel > 0:
+            self.tempo_invencivel -= dt
 
         if self.no_chao:  # bloco pra definir a logica do tempo de coyote
             self.tempo_coyote = TEMPO_COYOTE
             self.pulos_no_ar = PULOS_NO_AR  # ao tocar o chão, os pulos extras voltam
             self.pulou_duplo = False  # (adicionado por everton)
+            self.pulos_no_ar = PULOS_NO_AR
         else:
             self.tempo_coyote = max(0, self.tempo_coyote - dt)
 
-        if self.no_chao and not self.dashando:  # permite que o dash so role no chão
+        if self.no_chao and not self.dashando:  # permite o dash
             self.dash_disponivel = True
 
         # identificar o lado do player, se é esquerda (-1) ou direita (1)
         if direita != esquerda and not self.dashando:
             self.direcao = 1 if direita else -1
 
+        # ações para cancelar o dash
         pode_descer = descer and self.no_chao and self.na_plataforma
         pode_pular = pulo and self.tempo_coyote > 0
         pode_pulo_duplo = pulo and not pode_pular and self.pulos_no_ar > 0
         atacou = False
 
-        if self.dashando and (pode_descer or pode_pular or atacou):
+        if self.dashando and (pode_descer or pode_pular or pode_pulo_duplo or atacou):
             self.terminar_dash()
 
         if pode_descer:
             self.tempo_descer = TEMPO_DESCER
             self.vel.y = VEL_DESCER
             self.no_chao = False
-            # impede o pulo do coyote enquanto estiver descendo a plataforma ou descendo de modo geral
             self.tempo_coyote = 0
+            self.tempo_buffer_pulo = 0
         elif pode_pular:
             self.vel.y = VEL_PULO
             self.tempo_coyote = 0
+            self.pulando = True
+            self.tempo_buffer_pulo = 0
         elif pode_pulo_duplo:
             self.vel.y = VEL_PULO_DUPLO
             self.pulos_no_ar -= 1
             self.pulou_duplo = True  # (adicionado por everton)
+            self.pulando = True  # o pulando serve para identificar o pulo e maneirar a intensidade dele
+            self.tempo_buffer_pulo = 0
 
         if (shift_apertou and self.dash_disponivel and self.dash_cooldown <= 0 and not self.dashando):
             # ditar quando é permitido dashar e estabelecer os estados do momento do dash.
@@ -153,6 +174,12 @@ class Player:
                 self.terminar_dash()
         else:
             self.vel.x = (direita - esquerda) * self.velocidade
+
+        if self.pulando:
+            if self.vel.y >= 0:
+                self.pulando = False
+            elif not (espaco or w) and self.vel.y < VEL_CORTE_PULO:
+                self.vel.y = VEL_CORTE_PULO
 
         # mecanica de gravidade pra o personagem voltar ao chão.
         self.vel.y += GRAVIDADE * dt
@@ -267,13 +294,34 @@ class Player:
     @property
     def invencivel(self):
         # fica invencivel com o rolamento exceto no finalzinho,, ai tem um negocinho...
+        return self.invencivel_dash or self.tempo_invencivel > 0
+
+    @property
+    # no começo (primeiros 0.2 segundos) fica invencivel, ja no finalzinho tem um negocinho...
+    def invencivel_dash(self):
         return self.dashando and (TEMPO_DASH - self.tempo_dash) < TEMPO_INVENCIVEL_DASH
 
-    def receber_dano(self, qtd=1):
-        if self.invencivel:
+    # no receber dano ele retorná True se houver dano.
+    def receber_dano(self, qtd=10):  # qtd se refere a quantidade de dano
+        if not self.vivo or self.invencivel:
             return False
-        self.respawn()
+        self.vida = max(0, self.vida - qtd)
+        if self.vida == 0:
+            self.vivo = False
+        else:
+            self.tempo_invencivel = TEMPO_INVENCIVEL_DANO
         return True
+    # logica de cura do player
+
+    def curar(self, qtd):  # qtd se refere a quantidade de cura
+        if self.vivo:
+            self.vida = min(self.vida_maxima, self.vida + qtd)
+
+    def reviver(self):
+        self.vida = self.vida_maxima
+        self.vivo = True
+        self.tempo_invencivel = 0
+        self.respawn()
 
     def respawn(self):
         self.pos.update(self.spawn)
@@ -284,9 +332,15 @@ class Player:
         self.dashando = False
         self.tempo_dash = 0
         self.dash_cooldown = 0
+        self.pulos_no_ar = PULOS_NO_AR
+        self.pulando = False
+        self.tempo_buffer_pulo = 0
 
     # desenha os elementos postos no player e seus atributos na tela (adicionado por everton para desenhar o player)
     def draw(self, tela):
+        # pisca enquanto está invencível depois de levar dano (vem da main)
+        if self.tempo_invencivel > 0 and int(self.tempo_invencivel * 10) % 2 == 0:
+            return
         img = self.anims[self.anim_nome].imagem
         if self.direcao == -1:
             img = pg.transform.flip(img, True, False)

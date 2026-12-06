@@ -11,15 +11,6 @@ ALTURA = 270
 FPS = 60
 #
 
-# Mapa / salas
-LARGURA_SALA_LATERAL = LARGURA * 3  # salas de teste com 3 telas de largura
-ALTURA_CHAO = 20  # espessura do chão das salas
-# distância (px) da borda onde o player aparece ao entrar numa sala
-MARGEM_ENTRADA = 16
-ESPESSURA_PAREDE = 16  # espessura das paredes e tetos das salas
-ALTURA_PORTA = 60  # altura da passagem nas paredes laterais com saída
-#
-
 # Cor do player e da tela de fundo.
 COR_FUNDO = (20, 25, 35)
 COR_PLAYER = (0, 200, 255)
@@ -27,14 +18,13 @@ COR_CHAO = (60, 80, 110)
 COR_PLATAFORMA = (90, 130, 160)
 #
 
-# Física do game
+# Físicas do player e mecanicas.
 GRAVIDADE = 900
 VEL_PULO = -325
-VEL_MAX_QUEDA = 500
+VEL_MAX_QUEDA = 550
 TEMPO_DESCER = 0.2
 VEL_DESCER = 75
-
-# Mecânicas de movimentação do player.
+VEL_CORTE_PULO = -160
 TEMPO_COYOTE = 0.1
 VEL_DASH = 180
 TEMPO_DASH = 0.4
@@ -43,20 +33,21 @@ COR_PLAYER_DASH = (190, 245, 255)
 PULOS_NO_AR = 1
 VEL_PULO_DUPLO = -290
 TEMPO_INVENCIVEL_DASH = 0.2
-
+VIDA_MAXIMA = 100
+TEMPO_INVENCIVEL_DANO = 1
+TEMPO_BUFFER_PULO = 0.1 
 
 # Inimigos (valores base)
 COR_INIMIGO = (220, 60, 60)  # inimigo de cor vermelha
 VEL_INIMIGO = 65  # velocidade do inimigo
-COR_ATIRADOR = (180, 70, 230)  # inimigo atirador de cor roxa
-COR_PROJETIL_INIMIGO = (255, 220, 60)  # projétil do inimigo de cor amarela
+COR_ATIRADOR = (180, 70, 230)
+COR_PROJETIL_INIMIGO = (255, 220, 60)
 VEL_PROJETIL_INIMIGO = 190
 
 # cor do menu do jogo
 COR_TITULO = (230, 230, 255)
 COR_TEXTO = (150, 160, 180)
 COR_SELECIONADO = (255, 210, 80)
-
 # Colecionáveis
 TAM_COLETAVEL = 8          # tamanho (px) do quadradinho do item (moeda)
 COR_SUCATA = (255, 200, 60)  # cor amarela para a moeda
@@ -64,16 +55,35 @@ VALOR_SUCATA = 1           # quanto cada sucata (moeda) vale
 
 # HUD (interface)
 COR_HUD_TEXTO = (220, 235, 245)  # cor do texto (branco azulado)
-# tamanho da letra (o canvas é pequeno: 480x270)
-TAM_FONTE_HUD = 14
-MARGEM_HUD = 6                   # distância (px) entre o HUD e a borda da tela
 
-# Mensagens que aparecem ao coletar itens (o "+valor" é colocado na frente pelo código)
+# HUD do player (retrato + barras)
+TAM_RETRATO = 28                  # quadrado que guarda o retrato (placeholder por enquanto)
+COR_RETRATO = COR_PLAYER          # cor do retrato é a mesma cor do player, até definirmoso design
+COR_HUD_BORDA = (150, 160, 180)   # cor da borda do retrato e das barras
+COR_HUD_FUNDO = (10, 12, 18)      # cor do fundo escuro atrás das barras
+LARGURA_BARRA = 80
+ALTURA_BARRA_VIDA = 10      # altura da barra da vida (a principal)
+ALTURA_BARRA_ARMADURA = 5   # altura da armadura (ela fica embaixo da barra da vida)
+ESPACO_BARRAS = 2           # espaço entre a barra de vida e a de armadura
+ESPACO_HUD = 4 # define o espaço entre os elementos do HUD
+COR_BARRA_VIDA = (220, 60, 60)    # cor vermelha para a barra de vida
+COR_BARRA_ARMADURA = (60, 140, 255)
+
+# faixa de dano (o rastro claro que fica na barra quando toma dano)
+COR_FAIXA_DANO = (255, 220, 200)  # cor clara para a faixa de dano
+TEMPO_ESPERA_FAIXA = 0.5          # define quanto tempo a faixa fica parada antes de descer (s)
+VEL_FAIXA_DANO = 30               # define a velocidade a qual ela desce (pontos de vida por segundo)
+
+# mensagens que aparecem ao coletar itens
 MSG_SUCATA = "Sucata coletada"
 
-# Texto flutuante (aparece ao coletar um item)
-TEMPO_TEXTO = 3   # quanto tempo (segundos) o texto fica na tela
-VEL_TEXTO = 40      # quão rápido ele sobe (px por segundo)
+# tamanho da letra (o canvas é pequeno: 480x270)
+TAM_FONTE_HUD = 14
+MARGEM_HUD = 6 # distância entre o HUD e a borda da tela
+
+# texto flutuante (aparece ao coletar um item)
+TEMPO_TEXTO = 3 # quanto tempo o texto fica na tela
+VEL_TEXTO = 40 # quão rápido ele sobe
 
 # Minimapa (canto superior direito; segurar Tab expande)
 MINIMAPA_LARGURA = 84   # tamanho (px) da caixa compacta
@@ -87,3 +97,11 @@ COR_MINIMAPA_SOLIDO = (90, 110, 140)
 COR_MINIMAPA_PLATAFORMA = (150, 190, 215)
 COR_MINIMAPA_PASSAGEM = (80, 220, 120)  # verde: portas, aberturas e buracos
 COR_MINIMAPA_PLAYER = (255, 30, 30)     # ponto vermelho do player
+
+# Mapa / salas
+LARGURA_SALA_LATERAL = LARGURA * 3  # salas de teste com 3 telas de largura
+ALTURA_CHAO = 20  # espessura do chão das salas
+MARGEM_ENTRADA = 16  # distância (px) da borda onde o player aparece ao entrar numa sala
+ESPESSURA_PAREDE = 16  # espessura das paredes e tetos das salas
+ALTURA_PORTA = 60  # altura da passagem nas paredes laterais com saída
+#
