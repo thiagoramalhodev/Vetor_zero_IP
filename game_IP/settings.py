@@ -55,11 +55,22 @@ VALOR_SUCATA = 1           # quanto cada sucata (moeda) vale
 # HUD (interface)
 COR_HUD_TEXTO = (220, 235, 245)  # cor do texto (branco azulado)
 
+# HUD do player (retrato + barras)
+TAM_RETRATO = 28                  # quadrado que guarda o retrato (placeholder por enquanto)
+COR_RETRATO = COR_PLAYER          # cor do retrato é a mesma cor do player, até definirmoso design
+COR_HUD_BORDA = (150, 160, 180)   # cor da borda do retrato e das barras
+COR_HUD_FUNDO = (10, 12, 18)      # cor do fundo escuro atrás das barras
+LARGURA_BARRA = 80
+ALTURA_BARRA = 8
+ESPACO_HUD = 4                    # define o espaço entre os elementos do HUD
+COR_BARRA_VIDA = (220, 60, 60)    # cor vermelha para a barra de vida
+COR_BARRA_ARMADURA = (60, 140, 255)
+
 # mensagens que aparecem ao coletar itens
 MSG_SUCATA = "Sucata coletada"
 
 # tamanho da letra (o canvas é pequeno: 480x270)
-TAM_FONTE_HUD = 18
+TAM_FONTE_HUD = 14
 MARGEM_HUD = 6 # distância entre o HUD e a borda da tela
 
 # texto flutuante (aparece ao coletar um item)

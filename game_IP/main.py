@@ -239,7 +239,7 @@ while True:
         # a câmera recorta o pedaço visível da sala e cola no canvas
         canvas.blit(mundo, (-camera_x, -camera_y))
         # HUD por último, direto no canvas = fica fixo na tela, por cima de tudo
-        hud.draw(canvas, sucata_total)
+        hud.draw(canvas, sucata_total, player.vida, player.vida_maxima)
         # minimapa no canto superior direito; segurando Tab ele expande.
         mapa_expandido = pg.key.get_pressed()[pg.K_TAB]
         minimapa.draw(canvas, sala_atual, player.rect, mapa_expandido)

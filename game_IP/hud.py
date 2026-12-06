@@ -1,44 +1,72 @@
 import pygame as pg
 from settings import (COR_HUD_TEXTO, TAM_FONTE_HUD, MARGEM_HUD,
-                      COR_SUCATA, TAM_COLETAVEL, TEMPO_TEXTO, VEL_TEXTO)
+                      COR_SUCATA, TAM_COLETAVEL, TEMPO_TEXTO, VEL_TEXTO,
+                      TAM_RETRATO, COR_RETRATO, COR_HUD_BORDA, COR_HUD_FUNDO,
+                      LARGURA_BARRA, ALTURA_BARRA, ESPACO_HUD,
+                      COR_BARRA_VIDA, COR_BARRA_ARMADURA)
 
 # ============================================================
 # HUD: as informações fixas na tela
-# (contador de sucata, e depois vida, armadura, arma...).
+# (retrato, vida, armadura e sucata).
 # ============================================================
 class HUD:
     def __init__(self):
-        # Cria a fonte UMA vez só, aqui no início.
-        # None = usa a fonte padrão do pygame; o 2º valor é o tamanho.
-        # Não criamos a fonte dentro do draw porque o draw roda 60x por
-        # segundo, e criar fonte todo frame deixaria o jogo pesado.
+        # a fonte é criada uma vez só aqui, o draw roda 60x por segundo
+        # e criar fonte todo frame deixaria o jogo pesado
         self.fonte = pg.font.Font(None, TAM_FONTE_HUD)
 
-    # Desenha o HUD. Recebe a tela e o valor que precisa mostrar.
-    # (o HUD só MOSTRA o número, quem guarda o número é o main.py)
-    def draw(self, tela, sucata_total):
+    # desenha uma barra (vida ou armadura) e o numerozinho do lado.
+    # x, y = canto superior esquerdo da barra
+    # atual / maximo = quanto tem e quanto cabe
+    def _desenhar_barra(self, tela, x, y, atual, maximo, cor):
+        fundo = pg.Rect(x, y, LARGURA_BARRA, ALTURA_BARRA)
 
-        # Ícone: um quadradinho da mesma cor e tamanho da sucata.
-        # Assim o jogador associa "quadrado amarelo = sucata".
-        # Fica no canto superior esquerdo, respeitando a margem.
-        icone = pg.Rect(MARGEM_HUD, MARGEM_HUD, TAM_COLETAVEL, TAM_COLETAVEL)
+        # a conta da proporção: largura total * (atual / maximo)
+        # o max/min segura o valor entre 0 e a largura total, pra barra
+        # nunca ficar negativa nem passar do fundo
+        proporcao = max(0, min(atual / maximo, 1))
+        largura_cheia = int(LARGURA_BARRA * proporcao)
+        preenchimento = pg.Rect(x, y, largura_cheia, ALTURA_BARRA)
+
+        # ordem importa: fundo, depois o preenchimento, depois a borda por cima
+        pg.draw.rect(tela, COR_HUD_FUNDO, fundo)
+        pg.draw.rect(tela, cor, preenchimento)
+        pg.draw.rect(tela, COR_HUD_BORDA, fundo, 1)  # o 1 é a espessura da linha
+
+        # número ao lado da barra, tipo "75/100"
+        img_numero = self.fonte.render(f"{atual}/{maximo}", False, COR_HUD_TEXTO)
+        tela.blit(img_numero, (fundo.right + ESPACO_HUD,
+                               fundo.centery - img_numero.get_height() // 2))
+
+    # armadura e armadura_max começam em 0 porque o player ainda não tem armadura.
+    # a barra só aparece quando tiver armadura
+    def draw(self, tela, sucata_total, vida, vida_max, armadura=0, armadura_max=0):
+
+        # retrato do personagem (quadrado ciano por enquanto, depois vira PNG)
+        retrato = pg.Rect(MARGEM_HUD, MARGEM_HUD, TAM_RETRATO, TAM_RETRATO)
+        pg.draw.rect(tela, COR_RETRATO, retrato)
+        pg.draw.rect(tela, COR_HUD_BORDA, retrato, 1)
+
+        # barra de vida: do lado do retrato, alinhada com o topo dele
+        barra_x = retrato.right + ESPACO_HUD
+        self._desenhar_barra(tela, barra_x, retrato.top,
+                             vida, vida_max, COR_BARRA_VIDA)
+
+        # barra de armadura: logo abaixo da de vida, só se tiver armadura.
+        # como fica embaixo, a barra de vida nunca muda de lugar
+        if armadura > 0:
+            barra_y = retrato.top + ALTURA_BARRA + ESPACO_HUD
+            self._desenhar_barra(tela, barra_x, barra_y,
+                                 armadura, armadura_max, COR_BARRA_ARMADURA)
+
+        # sucata: agora fica embaixo do retrato, com o mesmo ícone e contador
+        icone = pg.Rect(MARGEM_HUD, retrato.bottom + ESPACO_HUD,
+                        TAM_COLETAVEL, TAM_COLETAVEL)
         pg.draw.rect(tela, COR_SUCATA, icone)
 
-        # render() transforma o texto em imagem.
-        #  - f"x {sucata_total}" -> f-string: troca {sucata_total} pelo valor
-        #    (se for 3, vira "x 3")
-        #  - False -> sem suavização (antialias). Em pixel art, bordas
-        #    nítidas ficam mais bonitas que bordas borradas.
-        #  - COR_HUD_TEXTO -> cor das letras
         img_contador = self.fonte.render(f"x {sucata_total}", False, COR_HUD_TEXTO)
-
-        # blit() cola a imagem do texto na tela, na posição (x, y).
-        #  - x: logo à direita do ícone (+4 px de respiro)
-        #  - y: alinhado ao centro vertical do ícone
-        #    (centery = y do meio do ícone; subtraímos metade da altura
-        #    do texto para o texto ficar centralizado nele)
-        tela.blit(img_contador, (icone.right + 4,
-                          icone.centery - img_contador.get_height() // 2))
+        tela.blit(img_contador, (icone.right + ESPACO_HUD,
+                                 icone.centery - img_contador.get_height() // 2))
 
 # ============================================================
 # TEXTO FLUTUANTE: a mensagem que sobe e dessaparece ao coletar um item.
