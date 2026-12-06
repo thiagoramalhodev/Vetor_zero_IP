@@ -35,6 +35,7 @@ VEL_PULO_DUPLO = -290
 TEMPO_INVENCIVEL_DASH = 0.2
 VIDA_MAXIMA = 100
 TEMPO_INVENCIVEL_DANO = 1
+TEMPO_BUFFER_PULO = 0.1 
 
 # Inimigos (valores base)
 COR_INIMIGO = (220, 60, 60)  # inimigo de cor vermelha
