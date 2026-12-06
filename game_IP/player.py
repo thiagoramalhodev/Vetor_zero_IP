@@ -2,7 +2,7 @@ import pygame as pg
 from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, ALTURA, VEL_MAX_QUEDA,
                       TEMPO_DESCER, VEL_DESCER, COR_PLAYER_DASH, VEL_DASH, DASH_COOLDOWN,
                       TEMPO_DASH, TEMPO_COYOTE, PULOS_NO_AR, VEL_PULO_DUPLO, TEMPO_INVENCIVEL_DASH,
-                      VEL_CORTE_PULO, VIDA_MAXIMA, TEMPO_INVENCIVEL_DANO)
+                      VEL_CORTE_PULO, VIDA_MAXIMA, TEMPO_INVENCIVEL_DANO, TEMPO_BUFFER_PULO)
 
 class Player:
     def __init__(self, x, y):
@@ -31,6 +31,7 @@ class Player:
         self.vida = VIDA_MAXIMA
         self.vivo = True
         self.tempo_invencivel = 0
+        self.tempo_buffer_pulo = 0
 
         
     # limite_esq/limite_dir: até onde o player pode andar na horizontal.
@@ -57,6 +58,12 @@ class Player:
 
         descer = baixo and espaco_apertou
         pulo = (espaco_apertou and not baixo) or w_apertou
+
+        if pulo:
+            self.tempo_buffer_pulo = TEMPO_BUFFER_PULO
+        else:
+            self.tempo_buffer_pulo = max(0, self.tempo_buffer_pulo - dt)
+        pulo_pedido = self.tempo_buffer_pulo > 0
 
         if self.tempo_descer > 0:
             self.tempo_descer -= dt
@@ -91,14 +98,17 @@ class Player:
             self.vel.y = VEL_DESCER
             self.no_chao = False
             self.tempo_coyote = 0
+            self.tempo_buffer_pulo = 0
         elif pode_pular:
             self.vel.y = VEL_PULO
             self.tempo_coyote = 0
             self.pulando = True
+            self.tempo_buffer_pulo = 0
         elif pode_pulo_duplo:
             self.vel.y = VEL_PULO_DUPLO
             self.pulos_no_ar -= 1
             self.pulando = True # o pulando serve para identificar o pulo e maneirar a intensidade dele
+            self.tempo_buffer_pulo = 0
 
         if (shift_apertou and self.dash_disponivel and self.dash_cooldown <= 0 and not self.dashando):
             self.dashando = True # ditar quando é permitido dashar e estabelecer os estados do momento do dash.
@@ -232,6 +242,7 @@ class Player:
         self.dash_cooldown = 0
         self.pulos_no_ar = PULOS_NO_AR
         self.pulando = False
+        self.tempo_buffer_pulo = 0
 
     # desenha os elementos postos no player e seus atributos na tela
     def draw(self, tela):
