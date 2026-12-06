@@ -1,7 +1,25 @@
 import pygame as pg
+from animacao import load_strip, Animation
 from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, ALTURA, VEL_MAX_QUEDA,
                       TEMPO_DESCER, VEL_DESCER, COR_PLAYER_DASH, VEL_DASH, DASH_COOLDOWN,
                       TEMPO_DASH, TEMPO_COYOTE, PULOS_NO_AR, VEL_PULO_DUPLO, TEMPO_INVENCIVEL_DASH)
+from pathlib import Path
+# (adicionado por everton para desenhar o player)
+PASTA_PLAYER = Path(__file__).parent / "assets" / "player"
+# None = tamanho original; se ficar grande demais, coloque um número, ex.: 48
+ALTURA_SPRITE = None
+# True mostra o retângulo de colisão por cima do sprite (útil para ajustar)
+MOSTRAR_HITBOX = False
+
+# nome: (arquivo, nº de frames, fps, repete?)  -> ajuste o nº de frames de cada uma (adicioando por everton)
+ANIMACOES = {
+    "idle":   ("idle.png",        6, 6,  True),
+    "run":    ("run.png",         8, 12, True),
+    "jump":   ("jump.png",        4, 10, False),
+    "double": ("double_jump.png", 6, 14, False),
+    "dash":   ("dash.png",        4, 16, False),
+    "shoot":  ("shoot.png",       4, 14, False),
+}
 
 
 class Player:
@@ -33,9 +51,29 @@ class Player:
         # quantos pulos extras (pulo duplo) ainda restam no ar
         self.pulos_no_ar = PULOS_NO_AR
 
+        # animação de corrida (8 frames, vinda do PixelLab) (adicionado por everton para desenhar o player)
+        # carrega as animações que existirem na pasta (as que faltam são ignoradas) (adcionado por everton)
+        self.anims = {}
+        for nome, (arquivo, n, fps, loop) in ANIMACOES.items():
+            caminho = PASTA_PLAYER / arquivo
+            if not caminho.exists():
+                continue
+            frames = load_strip(str(caminho), n)
+            if ALTURA_SPRITE:
+                frames = [pg.transform.scale(
+                    f, (round(f.get_width() * ALTURA_SPRITE / f.get_height()), ALTURA_SPRITE))
+                    for f in frames]
+            self.anims[nome] = Animation(frames, fps=fps, loop=loop)
+        self.anim_nome = "run"           # animação que está tocando agora
+        self.pulou_duplo = False         # para escolher a animação de pulo duplo
+        self.tempo_tiro = 0              # tempo restante da animação de tiro
+        # linha dos pés dentro da imagem (usa a corrida como referência)
+        self.pe_y = max(f.get_bounding_rect(
+        ).bottom for f in self.anims["run"].frames)
     # limite_esq/limite_dir: até onde o player pode andar na horizontal.
     # por padrão é a tela, mas a sala atual pode passar a sua própria largura.
     # altura_mapa: altura da sala, usada para saber quando o player caiu para fora dela.
+
     def update(self, dt, solidos, plataformas, limite_esq=0, limite_dir=LARGURA, altura_mapa=ALTURA):
         # teclas
         # identificar pressionamento de tecla e qual tecla foi apertada
@@ -67,6 +105,7 @@ class Player:
         if self.no_chao:  # bloco pra definir a logica do tempo de coyote
             self.tempo_coyote = TEMPO_COYOTE
             self.pulos_no_ar = PULOS_NO_AR  # ao tocar o chão, os pulos extras voltam
+            self.pulou_duplo = False  # (adicionado por everton)
         else:
             self.tempo_coyote = max(0, self.tempo_coyote - dt)
 
@@ -97,6 +136,7 @@ class Player:
         elif pode_pulo_duplo:
             self.vel.y = VEL_PULO_DUPLO
             self.pulos_no_ar -= 1
+            self.pulou_duplo = True  # (adicionado por everton)
 
         if (shift_apertou and self.dash_disponivel and self.dash_cooldown <= 0 and not self.dashando):
             # ditar quando é permitido dashar e estabelecer os estados do momento do dash.
@@ -171,6 +211,42 @@ class Player:
         if self.no_chao:
             self.vel.y = 0
             self.pos.y = self.rect.y
+        # (adicionado por everton para desenhar o player)
+            self.atualizar_animacao(dt)
+    # (adicionado por everton para desenhar o player animação )
+
+    def atirar(self):
+        # chame este método quando o jogador atirar (o tiro em si é feito em outro lugar)
+        self.tempo_tiro = 0.3
+        if "shoot" in self.anims:
+            self.anims["shoot"].reset()
+
+    def atualizar_animacao(self, dt):
+        if self.tempo_tiro > 0:
+            self.tempo_tiro -= dt
+        # escolhe a animação por prioridade
+        if self.dashando:
+            nome = "dash"
+        elif self.tempo_tiro > 0:
+            nome = "shoot"
+        elif not self.no_chao:
+            nome = "double" if self.pulou_duplo else "jump"
+        elif self.vel.x != 0:
+            nome = "run"
+        else:
+            nome = "idle"
+        # se essa animação ainda não existe, usa a corrida
+        if nome not in self.anims:
+            nome = "run"
+        # ao trocar de animação, recomeça do primeiro frame
+        if nome != self.anim_nome:
+            self.anim_nome = nome
+            self.anims[nome].reset()
+        # a corrida só anda quando ele realmente se move; as outras tocam sempre
+        if nome == "run" and self.vel.x == 0:
+            self.anims[nome].reset()
+        else:
+            self.anims[nome].update(dt)
 
     def _apoio(self, solidos, plataformas):
         sensor = self.rect.move(0, 1)
@@ -209,7 +285,14 @@ class Player:
         self.tempo_dash = 0
         self.dash_cooldown = 0
 
-    # desenha os elementos postos no player e seus atributos na tela
+    # desenha os elementos postos no player e seus atributos na tela (adicionado por everton para desenhar o player)
     def draw(self, tela):
-        cor = COR_PLAYER_DASH if self.dashando else COR_PLAYER
-        pg.draw.rect(tela, cor, self.rect)
+        img = self.anims[self.anim_nome].imagem
+        if self.direcao == -1:
+            img = pg.transform.flip(img, True, False)
+        x = self.rect.centerx - img.get_width() // 2
+        y = self.rect.bottom - self.pe_y
+        tela.blit(img, (x, y))
+        if MOSTRAR_HITBOX:
+            cor = COR_PLAYER_DASH if self.dashando else COR_PLAYER
+            pg.draw.rect(tela, cor, self.rect, 1)
