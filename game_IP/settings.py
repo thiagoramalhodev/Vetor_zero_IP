@@ -61,10 +61,17 @@ COR_RETRATO = COR_PLAYER          # cor do retrato é a mesma cor do player, at�
 COR_HUD_BORDA = (150, 160, 180)   # cor da borda do retrato e das barras
 COR_HUD_FUNDO = (10, 12, 18)      # cor do fundo escuro atrás das barras
 LARGURA_BARRA = 80
-ALTURA_BARRA = 8
-ESPACO_HUD = 4                    # define o espaço entre os elementos do HUD
+ALTURA_BARRA_VIDA = 10      # altura da barra da vida (a principal)
+ALTURA_BARRA_ARMADURA = 5   # altura da armadura (ela fica embaixo da barra da vida)
+ESPACO_BARRAS = 2           # espaço entre a barra de vida e a de armadura
+ESPACO_HUD = 4 # define o espaço entre os elementos do HUD
 COR_BARRA_VIDA = (220, 60, 60)    # cor vermelha para a barra de vida
 COR_BARRA_ARMADURA = (60, 140, 255)
+
+# faixa de dano (o rastro claro que fica na barra quando toma dano)
+COR_FAIXA_DANO = (255, 220, 200)  # cor clara para a faixa de dano
+TEMPO_ESPERA_FAIXA = 0.5          # define quanto tempo a faixa fica parada antes de descer (s)
+VEL_FAIXA_DANO = 30               # define a velocidade a qual ela desce (pontos de vida por segundo)
 
 # mensagens que aparecem ao coletar itens
 MSG_SUCATA = "Sucata coletada"

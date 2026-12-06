@@ -159,6 +159,9 @@ while True:
         limite_esq, limite_dir = levels.limites_x()
         player.update(dt, levels.solidos, levels.plataformas,
                       limite_esq, limite_dir, levels.altura)
+        
+        # faixa de dano da barra de vida
+        hud.update(dt, player.vida)
 
         # --- TRANSIÇÃO ENTRE SALAS ---
         lado = levels.saida_cruzada(player.rect)

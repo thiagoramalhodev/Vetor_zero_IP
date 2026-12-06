@@ -2,8 +2,10 @@ import pygame as pg
 from settings import (COR_HUD_TEXTO, TAM_FONTE_HUD, MARGEM_HUD,
                       COR_SUCATA, TAM_COLETAVEL, TEMPO_TEXTO, VEL_TEXTO,
                       TAM_RETRATO, COR_RETRATO, COR_HUD_BORDA, COR_HUD_FUNDO,
-                      LARGURA_BARRA, ALTURA_BARRA, ESPACO_HUD,
-                      COR_BARRA_VIDA, COR_BARRA_ARMADURA)
+                      LARGURA_BARRA, ALTURA_BARRA_VIDA, ALTURA_BARRA_ARMADURA,
+                      ESPACO_BARRAS, ESPACO_HUD,
+                      COR_BARRA_VIDA, COR_BARRA_ARMADURA, COR_FAIXA_DANO,
+                      TEMPO_ESPERA_FAIXA, VEL_FAIXA_DANO, VIDA_MAXIMA)
 
 # ============================================================
 # HUD: as informações fixas na tela
@@ -14,53 +16,79 @@ class HUD:
         # a fonte é criada uma vez só aqui, o draw roda 60x por segundo
         # e criar fonte todo frame deixaria o jogo pesado
         self.fonte = pg.font.Font(None, TAM_FONTE_HUD)
+        # a faixa de dano usa uma vida atrasada que vai em direção a vida atual.
+        # a vida começa cheia, igual o player
+        self.vida_atrasada = VIDA_MAXIMA
+        self.vida_anterior = VIDA_MAXIMA  # para perceber quando a vida caiu
+        self.espera_faixa = 0             # tempo da pausa antes de descer para a vida atual
 
-    # desenha uma barra (vida ou armadura) e o numerozinho do lado.
-    # x, y = canto superior esquerdo da barra
-    # atual / maximo = quanto tem e quanto cabe
-    def _desenhar_barra(self, tela, x, y, atual, maximo, cor):
-        fundo = pg.Rect(x, y, LARGURA_BARRA, ALTURA_BARRA)
+    # roda todo frame (o main.py chama). cuida só da vida atrasada.
+    def update(self, dt, vida):
+        if vida < self.vida_atrasada:
+            # tomou dano agora? então reinicia a espera
+            if vida < self.vida_anterior:
+                self.espera_faixa = TEMPO_ESPERA_FAIXA
 
-        # a conta da proporção: largura total * (atual / maximo)
-        # o max/min segura o valor entre 0 e a largura total, pra barra
-        # nunca ficar negativa nem passar do fundo
-        proporcao = max(0, min(atual / maximo, 1))
-        largura_cheia = int(LARGURA_BARRA * proporcao)
-        preenchimento = pg.Rect(x, y, largura_cheia, ALTURA_BARRA)
+            if self.espera_faixa > 0:
+                self.espera_faixa -= dt  # ainda esperando, a faixa fica parada
+            else:
+                # desce devagar, mas o max impede de passar da vida real
+                self.vida_atrasada = max(vida, self.vida_atrasada - VEL_FAIXA_DANO * dt)
+        else:
+            # vida igual ou maior (cura, reviver): a atrasada acompanha direto
+            self.vida_atrasada = vida
 
-        # ordem importa: fundo, depois o preenchimento, depois a borda por cima
+        self.vida_anterior = vida
+
+    # desenha uma barra (vida ou armadura), sem número, só o tamanho mostra o valor.
+    # x, y = canto superior esquerdo | altura muda de uma barra pra outra
+    # atrasado = valor da faixa de dano (se não passar, não tem faixa)
+    def _desenhar_barra(self, tela, x, y, altura, atual, maximo, cor, atrasado=None):
+        if atrasado is None:
+            atrasado = atual
+
+        fundo = pg.Rect(x, y, LARGURA_BARRA, altura)
+
+        # largura = largura total * (valor / maximo), segurando entre 0 e 1
+        prop_atual = max(0, min(atual / maximo, 1))
+        prop_atrasada = max(0, min(atrasado / maximo, 1))
+        preenchimento = pg.Rect(x, y, int(LARGURA_BARRA * prop_atual), altura)
+        faixa = pg.Rect(x, y, int(LARGURA_BARRA * prop_atrasada), altura)
+
+        # ordem importa: fundo, faixa clara, barra por cima (a faixa só
+        # aparece na parte que a barra não cobre) e a borda
         pg.draw.rect(tela, COR_HUD_FUNDO, fundo)
+        pg.draw.rect(tela, COR_FAIXA_DANO, faixa)
         pg.draw.rect(tela, cor, preenchimento)
-        pg.draw.rect(tela, COR_HUD_BORDA, fundo, 1)  # o 1 é a espessura da linha
-
-        # número ao lado da barra, tipo "75/100"
-        img_numero = self.fonte.render(f"{atual}/{maximo}", False, COR_HUD_TEXTO)
-        tela.blit(img_numero, (fundo.right + ESPACO_HUD,
-                               fundo.centery - img_numero.get_height() // 2))
+        pg.draw.rect(tela, COR_HUD_BORDA, fundo, 1)
 
     # armadura e armadura_max começam em 0 porque o player ainda não tem armadura.
-    # a barra só aparece quando tiver armadura
+    # a barra dela só aparece quando tiver
     def draw(self, tela, sucata_total, vida, vida_max, armadura=0, armadura_max=0):
 
-        # retrato do personagem (quadrado ciano por enquanto, depois vira PNG)
+        # retrato (quadrado ciano por enquanto, depois vira o PNG do personagem)
         retrato = pg.Rect(MARGEM_HUD, MARGEM_HUD, TAM_RETRATO, TAM_RETRATO)
         pg.draw.rect(tela, COR_RETRATO, retrato)
         pg.draw.rect(tela, COR_HUD_BORDA, retrato, 1)
 
-        # barra de vida: do lado do retrato, alinhada com o topo dele
-        barra_x = retrato.right + ESPACO_HUD
-        self._desenhar_barra(tela, barra_x, retrato.top,
-                             vida, vida_max, COR_BARRA_VIDA)
+        # as barras e a sucata ficam todas na mesma coluna, do lado do retrato
+        coluna_x = retrato.right + ESPACO_HUD
 
-        # barra de armadura: logo abaixo da de vida, só se tiver armadura.
-        # como fica embaixo, a barra de vida nunca muda de lugar
+        # vida: no topo, alinhada com o topo do retrato
+        self._desenhar_barra(tela, coluna_x, retrato.top, ALTURA_BARRA_VIDA,
+                             vida, vida_max, COR_BARRA_VIDA,
+                             atrasado=self.vida_atrasada)
+
+        # armadura: colada embaixo da vida, só se tiver.
+        # como fica embaixo, a vida nunca muda de lugar
         if armadura > 0:
-            barra_y = retrato.top + ALTURA_BARRA + ESPACO_HUD
-            self._desenhar_barra(tela, barra_x, barra_y,
-                                 armadura, armadura_max, COR_BARRA_ARMADURA)
+            armadura_y = retrato.top + ALTURA_BARRA_VIDA + ESPACO_BARRAS
+            self._desenhar_barra(tela, coluna_x, armadura_y,
+                                 ALTURA_BARRA_ARMADURA, armadura, armadura_max,
+                                 COR_BARRA_ARMADURA)
 
-        # sucata: agora fica embaixo do retrato, com o mesmo ícone e contador
-        icone = pg.Rect(MARGEM_HUD, retrato.bottom + ESPACO_HUD,
+        # sucata: terceira linha, com a base alinhada com a base do retrato
+        icone = pg.Rect(coluna_x, retrato.bottom - TAM_COLETAVEL,
                         TAM_COLETAVEL, TAM_COLETAVEL)
         pg.draw.rect(tela, COR_SUCATA, icone)
 
