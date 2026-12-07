@@ -7,13 +7,14 @@ from settings import TAM_COLETAVEL, COR_SUCATA, VALOR_SUCATA, MSG_SUCATA
 
 class Colecionavel:
 
-    def __init__(self, x, y, cor):
+    def __init__(self, x, y, cor, mensagem):
 
         # Retângulo do item: guarda POSIÇÃO (x, y) e TAMANHO (largura, altura).
         # Usado pra desenhar o item e pra detectar se o player encostou nele.
         self.rect = pg.Rect(x, y, TAM_COLETAVEL, TAM_COLETAVEL)
         # cor do quadrado
         self.cor = cor
+        self.mensagem = mensagem # "mensagem" é o texto que aparece quando o item é coletado.
         self.coletado = False  # quando virar True, o main.py remove o item
 
     # aciona quando o jogador encostar no item
@@ -30,6 +31,6 @@ class Colecionavel:
 class Sucata(Colecionavel):
 
     def __init__(self, x, y):
-        super().__init__(x, y, COR_SUCATA)  # chama o __init__ da classe base
+        super().__init__(x, y, COR_SUCATA, f"+{VALOR_SUCATA} {MSG_SUCATA}")  # chama o __init__ da classe base
         self.valor = VALOR_SUCATA
         self.mensagem = f"+{self.valor} {MSG_SUCATA}"

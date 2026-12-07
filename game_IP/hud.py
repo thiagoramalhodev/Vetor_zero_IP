@@ -1,62 +1,143 @@
 import pygame as pg
 from settings import (COR_HUD_TEXTO, TAM_FONTE_HUD, MARGEM_HUD,
-                      COR_SUCATA, TAM_COLETAVEL, TEMPO_TEXTO, VEL_TEXTO)
+                      COR_SUCATA, TAM_COLETAVEL, TEMPO_TEXTO, VEL_TEXTO,
+                      TAM_RETRATO, COR_RETRATO, COR_HUD_BORDA, COR_HUD_FUNDO,
+                      LARGURA_BARRA, ALTURA_BARRA_VIDA, ALTURA_BARRA_ARMADURA,
+                      ESPACO_BARRAS, ESPACO_HUD,
+                      COR_BARRA_VIDA, COR_BARRA_ARMADURA, COR_FAIXA_DANO,
+                      TEMPO_ESPERA_FAIXA, VEL_FAIXA_DANO, VIDA_MAXIMA)
 
 # ============================================================
 # HUD: as informações fixas na tela
-# (contador de sucata, e depois vida, armadura, arma...).
+# (retrato, vida, armadura e sucata).
 # ============================================================
 class HUD:
     def __init__(self):
-        # Cria a fonte UMA vez só, aqui no início.
-        # None = usa a fonte padrão do pygame; o 2º valor é o tamanho.
-        # Não criamos a fonte dentro do draw porque o draw roda 60x por
-        # segundo, e criar fonte todo frame deixaria o jogo pesado.
+        # a fonte é criada uma vez só aqui, o draw roda 60x por segundo
+        # e criar fonte todo frame deixaria o jogo pesado
         self.fonte = pg.font.Font(None, TAM_FONTE_HUD)
+        # a faixa de dano usa uma vida atrasada que vai em direção a vida atual.
+        # a vida começa cheia, igual o player
+        self.vida_atrasada = VIDA_MAXIMA
+        self.vida_anterior = VIDA_MAXIMA  # para perceber quando a vida caiu
+        self.espera_faixa = 0             # tempo da pausa antes de descer para a vida atual
 
-    # Desenha o HUD. Recebe a tela e o valor que precisa mostrar.
-    # (o HUD só MOSTRA o número, quem guarda o número é o main.py)
-    def draw(self, tela, sucata_total):
+    # roda todo frame (o main.py chama). cuida só da vida atrasada.
+    def update(self, dt, vida):
+        if vida < self.vida_atrasada:
+            # tomou dano agora? então reinicia a espera
+            if vida < self.vida_anterior:
+                self.espera_faixa = TEMPO_ESPERA_FAIXA
 
-        # Ícone: um quadradinho da mesma cor e tamanho da sucata.
-        # Assim o jogador associa "quadrado amarelo = sucata".
-        # Fica no canto superior esquerdo, respeitando a margem.
-        icone = pg.Rect(MARGEM_HUD, MARGEM_HUD, TAM_COLETAVEL, TAM_COLETAVEL)
+            if self.espera_faixa > 0:
+                self.espera_faixa -= dt  # ainda esperando, a faixa fica parada
+            else:
+                # desce devagar, mas o max impede de passar da vida real
+                self.vida_atrasada = max(vida, self.vida_atrasada - VEL_FAIXA_DANO * dt)
+        else:
+            # vida igual ou maior (cura, reviver): a atrasada acompanha direto
+            self.vida_atrasada = vida
+
+        self.vida_anterior = vida
+
+    # desenha uma barra (vida ou armadura), sem número, só o tamanho mostra o valor.
+    # x, y = canto superior esquerdo | altura muda de uma barra pra outra
+    # atrasado = valor da faixa de dano (se não passar, não tem faixa)
+    def _desenhar_barra(self, tela, x, y, altura, atual, maximo, cor, atrasado=None):
+        if atrasado is None:
+            atrasado = atual
+
+        fundo = pg.Rect(x, y, LARGURA_BARRA, altura)
+
+        # largura = largura total * (valor / maximo), segurando entre 0 e 1
+        prop_atual = max(0, min(atual / maximo, 1))
+        prop_atrasada = max(0, min(atrasado / maximo, 1))
+        preenchimento = pg.Rect(x, y, int(LARGURA_BARRA * prop_atual), altura)
+        faixa = pg.Rect(x, y, int(LARGURA_BARRA * prop_atrasada), altura)
+
+        # ordem importa: fundo, faixa clara, barra por cima (a faixa só
+        # aparece na parte que a barra não cobre) e a borda
+        pg.draw.rect(tela, COR_HUD_FUNDO, fundo)
+        pg.draw.rect(tela, COR_FAIXA_DANO, faixa)
+        pg.draw.rect(tela, cor, preenchimento)
+        pg.draw.rect(tela, COR_HUD_BORDA, fundo, 1)
+
+    # armadura e armadura_max começam em 0 porque o player ainda não tem armadura.
+    # a barra dela só aparece quando tiver
+    def draw(self, tela, sucata_total, vida, vida_max, armadura=0, armadura_max=0):
+
+        # retrato (quadrado ciano por enquanto, depois vira o PNG do personagem)
+        retrato = pg.Rect(MARGEM_HUD, MARGEM_HUD, TAM_RETRATO, TAM_RETRATO)
+        pg.draw.rect(tela, COR_RETRATO, retrato)
+        pg.draw.rect(tela, COR_HUD_BORDA, retrato, 1)
+
+        # as barras e a sucata ficam todas na mesma coluna, do lado do retrato
+        coluna_x = retrato.right + ESPACO_HUD
+
+        # vida: no topo, alinhada com o topo do retrato
+        self._desenhar_barra(tela, coluna_x, retrato.top, ALTURA_BARRA_VIDA,
+                             vida, vida_max, COR_BARRA_VIDA,
+                             atrasado=self.vida_atrasada)
+
+        # armadura: colada embaixo da vida, só se tiver.
+        # como fica embaixo, a vida nunca muda de lugar
+        if armadura > 0:
+            armadura_y = retrato.top + ALTURA_BARRA_VIDA + ESPACO_BARRAS
+            self._desenhar_barra(tela, coluna_x, armadura_y,
+                                 ALTURA_BARRA_ARMADURA, armadura, armadura_max,
+                                 COR_BARRA_ARMADURA)
+
+        # sucata: terceira linha, com a base alinhada com a base do retrato
+        icone = pg.Rect(coluna_x, retrato.bottom - TAM_COLETAVEL,
+                        TAM_COLETAVEL, TAM_COLETAVEL)
         pg.draw.rect(tela, COR_SUCATA, icone)
 
-        # render() transforma o texto em imagem.
-        #  - f"x {sucata_total}" -> f-string: troca {sucata_total} pelo valor
-        #    (se for 3, vira "x 3")
-        #  - False -> sem suavização (antialias). Em pixel art, bordas
-        #    nítidas ficam mais bonitas que bordas borradas.
-        #  - COR_HUD_TEXTO -> cor das letras
-        texto = self.fonte.render(f"x {sucata_total}", False, COR_HUD_TEXTO)
+        img_contador = self.fonte.render(f"x {sucata_total}", False, COR_HUD_TEXTO)
+        tela.blit(img_contador, (icone.right + ESPACO_HUD,
+                                 icone.centery - img_contador.get_height() // 2))
 
-        # blit() cola a imagem do texto na tela, na posição (x, y).
-        #  - x: logo à direita do ícone (+4 px de respiro)
-        #  - y: alinhado ao centro vertical do ícone
-        #    (centery = y do meio do ícone; subtraímos metade da altura
-        #    do texto para o texto ficar centralizado nele)
-        tela.blit(texto, (icone.right + 4,
-                          icone.centery - texto.get_height() // 2))
-
-
+# ============================================================
+# TEXTO FLUTUANTE: a mensagem que sobe e dessaparece ao coletar um item.
+# Vive no MUNDO (junto das sucatas), então acompanha a câmera.
+# ============================================================
 class TextoFlutuante:
+    # x, y        -> onde o texto nasce (posição na SALA, não na tela)
+    # mensagem    -> o que vai estar escrito
+    # cor         -> cor das letras
+    # fonte       -> reaproveitamos a do HUD
+    # largura_max -> largura da sala, para o texto não sair pela borda
     def __init__(self, x, y, mensagem, cor, fonte, largura_sala):
+        # O texto vira uma imagem só uma vez. Depois só move/apaga a imagem.
         self.imagem = fonte.render(mensagem, False, cor).convert_alpha()
-        self.pos = pg.Vector2(x, y)
+        self.pos = pg.Vector2(x, y)     # float, pro movimento ficar suave
         self.largura_sala = largura_sala
-        self.tempo = TEMPO_TEXTO
+        self.tempo = TEMPO_TEXTO        # tempo total do texto: começa com o valor máximo e vai diminuindo até chegar em zero.
+        self.acabou = False             # quando vira True, o main.py remove da lista
 
+    # Calcula o x onde o texto realmente vai ser desenhado (posição horizntal).
+    # Ele tenta ficar centralizado no item, mas se estiver perto demais
+    # da borda da sala, é empurrado pra dentro (senão ficaria cortado).
+    def _x_dentro_da_sala(self):
+        x_centralizado = self.pos.x - self.imagem.get_width() / 2
+        limite_direito = self.largura_sala - self.imagem.get_width()
+        return max(0, min(x_centralizado, limite_direito))
+
+    # Retângulo que o texto ocupa agora. Serve pra descobrir se um texto
+    # está em cima de outro (a gente usa isso pra empilhar as mensagens).
     def retangulo(self):
-        largura, altura = self.imagem.get_size()
-        x = max(0, min(self.pos.x - largura / 2, self.largura_sala - largura))
-        return pg.Rect(round(x), round(self.pos.y), largura, altura)
-
+        return pg.Rect(round(self._x_dentro_da_sala()), round(self.pos.y),
+                       self.imagem.get_width(), self.imagem.get_height())
+    # dt = delta time (tempo desde o último frame)
     def update(self, dt):
-        self.pos.y -= VEL_TEXTO * dt
-        self.tempo -= dt
+        self.pos.y -= VEL_TEXTO * dt    # sobe (no pygame o y cresce pra baixo)
+        self.tempo -= dt                # gasta tempo de vida
+        if self.tempo <= 0:
+            self.acabou = True
 
-    def draw(self, tela, deslocamento):
-        self.imagem.set_alpha(int(255 * self.tempo / TEMPO_TEXTO))
-        tela.blit(self.imagem, self.retangulo().move(deslocamento))
+    # deslocamento: onde a sala começa no canvas (a câmera desenha várias salas juntas)
+    def draw(self, tela, deslocamento=(0, 0)):
+        # Opacidade vai de 255 (visível) até 0 (invisível), acompanhando
+        # o tempo que sobra. Assim o texto some aos poucos.
+        self.imagem.set_alpha(max(0, int(255 * self.tempo / TEMPO_TEXTO)))
+        tela.blit(self.imagem, (round(self._x_dentro_da_sala()) + deslocamento[0],
+                                round(self.pos.y) + deslocamento[1]))
