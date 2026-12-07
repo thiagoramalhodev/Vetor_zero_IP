@@ -12,7 +12,7 @@ from player import Player
 from levels import (Level1, SalaEsquerda, SalaDireita, SalaEsquerdaCima,
                     SalaEsquerdaBaixo, SalaDireitaCima, SalaDireitaBaixo)
 from menu import MenuPrincipal
-from colecionaveis import Sucata
+from colecionaveis import Sucata, Cura
 from hud import HUD, TextoFlutuante
 from minimapa import Minimapa
 # ===================================================
@@ -72,6 +72,13 @@ lista_sucatas = [
 # sucatas de cada sala (por enquanto só a sala inicial tem sucata)
 sucatas_por_sala = {nome: [] for nome in salas}
 sucatas_por_sala["inicial"] = lista_sucatas
+
+# curas da fase, mesma ideia das sucatas (uma lista por sala)
+lista_curas = [
+    Cura(440, 242),  # fica no chão, perto da borda direita da sala inicial
+]
+curas_por_sala = {nome: [] for nome in salas}
+curas_por_sala["inicial"] = lista_curas
 
 # Contador de sucata que o jogador já pegou. Começa em 0.
 # (Por enquanto coloquei aqui no main.py pra não mexer no player.py no momento.)
@@ -205,6 +212,26 @@ while True:
         lista_sucatas = nova_lista_sucatas
         sucatas_por_sala[sala_atual] = lista_sucatas
 
+        lista_curas = curas_por_sala[sala_atual]
+        # --- COLETA DE CURA ---
+        for cura in lista_curas:
+            # só pega o item de cura quando encostar, quando o player tá vivo e com a vida incompleta.
+            # se a vida tá cheia o item fica lá esperando
+            if (player.rect.colliderect(cura.rect) and player.vivo
+                    and player.vida < player.vida_maxima):
+                cura.coletar()
+                player.curar(cura.valor)  # o curar() do player já não passa da vida máxima
+                criar_texto_flutuante(
+                    lista_textos, cura, hud.fonte, levels.largura)
+
+        # lista nova só com as curas que não foram pegas
+        nova_lista_curas = []
+        for cura in lista_curas:
+            if not cura.coletado:
+                nova_lista_curas.append(cura)
+        lista_curas = nova_lista_curas
+        curas_por_sala[sala_atual] = lista_curas
+
         # --- TEXTOS FLUTUANTES ---
         for texto in lista_textos:
             texto.update(dt)
@@ -237,6 +264,9 @@ while True:
         for sucata in lista_sucatas:  # desenha cada sucata que ainda não foi coletada
             sucata.draw(mundo)
         player.draw(mundo)  # criação do player na tela
+
+        for cura in lista_curas:  # desenha as curas que ainda estão na sala
+            cura.draw(mundo)
         for texto in lista_textos:  # texto por cima do player, ainda no mundo
             texto.draw(mundo)
         # a câmera recorta o pedaço visível da sala e cola no canvas
