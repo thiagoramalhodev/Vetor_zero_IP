@@ -95,12 +95,22 @@ hud = HUD()  # cria o objeto HUD (a fonte é criada aqui dentro, uma vez só)
 minimapa = Minimapa(mapa)
 
 
-def criar_texto_flutuante(item, fonte, largura_sala, textos):
-    novo = TextoFlutuante(item.rect.centerx, item.rect.top - 8,
-                          item.mensagem, item.cor, fonte, largura_sala)
-    while any(novo.retangulo().colliderect(texto.retangulo()) for texto in textos):
-        novo.pos.y -= novo.imagem.get_height()
-    textos.append(novo)
+# cria o texto flutuante em cima do item que foi pego.
+# se já tiver outro texto no mesmo lugar (ex: duas sucatas coladas),
+# o novo texto sobe até não bater mais em ninguém
+def criar_texto_flutuante(lista, item, fonte, largura_sala):
+    novo_texto = TextoFlutuante(item.rect.centerx, item.rect.top - 8,
+                                item.mensagem, item.cor, fonte, largura_sala)
+
+    bater_texto = True
+    while bater_texto:
+        bater_texto = False
+        for outro_texto in lista:
+            if novo_texto.retangulo().colliderect(outro_texto.retangulo()):
+                novo_texto.pos.y -= novo_texto.imagem.get_height()  # sobe uma linha
+                bater_texto = True  # confere de novo, pode ter batido em outro
+
+    lista.append(novo_texto)
 
 
 # sequencia lógica da run do jogo: eventos -> atualização das lógicas -> desenhamento -> disposição do que foi desenhado.
@@ -152,7 +162,8 @@ while True:
                 player.alternar_voo()
 
         elif estado == "pausa":
-            if evento.type == pg.KEYDOWN and evento == pg.K_ESCAPE:
+            # CORRIGIDO: era "evento == pg.K_ESCAPE", o certo é "evento.key"
+            if evento.type == pg.KEYDOWN and evento.key == pg.K_ESCAPE:
                 estado = "jogando"
             acao = menu_pausa.processar_evento(evento)
             if acao == "Continuar Jogando":
@@ -166,6 +177,9 @@ while True:
         limite_esq, limite_dir = levels.limites_x()
         solidos, plataformas = mapa.colisoes(sala_atual)
         player.update(dt, solidos, plataformas, limite_esq, limite_dir)
+
+        # faixa de dano da barra de vida
+        hud.update(dt, player.vida)
 
         # --- TRANSIÇÃO ENTRE SALAS ---
         lado = levels.saida_cruzada(player.rect)
@@ -207,7 +221,9 @@ while True:
             if player.rect.colliderect(sucata.rect):
                 sucata.coletar()  # diz que a sucata foi coletada
                 sucata_total += sucata.valor  # soma o valor da sucata ao contador
-                criar_texto_flutuante(sucata, hud.fonte, levels.largura, lista_textos)
+                # cria a mensagem flutuante um pouco acima do item
+                criar_texto_flutuante(
+                    lista_textos, sucata, hud.fonte, levels.largura)
 
         # lista nova das sucatas que ainda não foram coletadas
         nova_lista_sucatas = []
@@ -217,9 +233,16 @@ while True:
         lista_sucatas = nova_lista_sucatas
         sucatas_por_sala[sala_atual] = lista_sucatas
 
+        # --- TEXTOS FLUTUANTES ---
         for texto in lista_textos:
             texto.update(dt)
-        lista_textos = [texto for texto in lista_textos if texto.tempo > 0]
+
+        # lista nova só com os textos que ainda não acabaram
+        nova_lista_textos = []
+        for texto in lista_textos:
+            if not texto.acabou:
+                nova_lista_textos.append(texto)
+        lista_textos = nova_lista_textos
 
         # --- CÂMERA ---
         camera = mapa.camera(sala_atual, player.rect)
@@ -245,12 +268,12 @@ while True:
         player.draw(canvas, deslocamento)
         for texto in lista_textos:
             texto.draw(canvas, deslocamento)
+        # HUD direto no canvas = fica fixo na tela, por cima do mundo
+        hud.draw(canvas, sucata_total, player.vida, player.vida_maxima)
         # minimapa no canto superior direito; segurando Tab ele expande.
         # só muda o desenho: o jogo continua rodando e respondendo aos controles.
         mapa_expandido = pg.key.get_pressed()[pg.K_TAB]
         minimapa.draw(canvas, sala_atual, player.rect, mapa_expandido)
-        # HUD por último, direto no canvas = fica fixo na tela, por cima de tudo
-        hud.draw(canvas, sucata_total)
         if player.voando:
             aviso = hud.fonte.render("VOO (0)", False, COR_VOO)
             canvas.blit(aviso, (6, ALTURA - 6 - aviso.get_height()))
