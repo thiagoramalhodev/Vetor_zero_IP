@@ -1,6 +1,6 @@
 import pygame as pg
 from settings import (COR_HUD_TEXTO, TAM_FONTE_HUD, MARGEM_HUD,
-                      COR_SUCATA, TAM_COLETAVEL)
+                      COR_SUCATA, TAM_COLETAVEL, TEMPO_TEXTO, VEL_TEXTO)
 
 # ============================================================
 # HUD: as informações fixas na tela
@@ -39,3 +39,24 @@ class HUD:
         #    do texto para o texto ficar centralizado nele)
         tela.blit(texto, (icone.right + 4,
                           icone.centery - texto.get_height() // 2))
+
+
+class TextoFlutuante:
+    def __init__(self, x, y, mensagem, cor, fonte, largura_sala):
+        self.imagem = fonte.render(mensagem, False, cor).convert_alpha()
+        self.pos = pg.Vector2(x, y)
+        self.largura_sala = largura_sala
+        self.tempo = TEMPO_TEXTO
+
+    def retangulo(self):
+        largura, altura = self.imagem.get_size()
+        x = max(0, min(self.pos.x - largura / 2, self.largura_sala - largura))
+        return pg.Rect(round(x), round(self.pos.y), largura, altura)
+
+    def update(self, dt):
+        self.pos.y -= VEL_TEXTO * dt
+        self.tempo -= dt
+
+    def draw(self, tela, deslocamento):
+        self.imagem.set_alpha(int(255 * self.tempo / TEMPO_TEXTO))
+        tela.blit(self.imagem, self.retangulo().move(deslocamento))

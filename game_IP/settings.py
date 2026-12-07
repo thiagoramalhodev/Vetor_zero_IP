@@ -4,6 +4,14 @@ desde proporções até quantidade ou intensidades, ou IDs de cores, enfim tudo 
 por padrão uma quantidade x, a gente põe aqui e importa para os outros arquivos principalemente o de player.py
 e de inimigos.py.
 """
+import sys
+
+# Modo de desenvolvimento: desligado por padrão.
+# Só é ligado iniciando o jogo com a opção explícita:  python main.py --dev
+MODO_DEV = "--dev" in sys.argv[1:]
+VEL_VOO = 180  # velocidade (px/s) do voo de desenvolvimento (tecla 0)
+COR_VOO = (255, 120, 220)  # cor do aviso "VOO" no HUD
+
 # Proporções de tela e FPS do game
 ESCALA = 1
 LARGURA = 480
@@ -24,6 +32,8 @@ COR_FUNDO = (20, 25, 35)
 COR_PLAYER = (0, 200, 255)
 COR_CHAO = (60, 80, 110)
 COR_PLATAFORMA = (90, 130, 160)
+COR_ANCORAGEM = (230, 200, 70)  # pontos de ancoragem do futuro gancho
+COR_AGARRE = (120, 70, 80)  # faixas das paredes preparadas para wall cling
 #
 
 # Física do game
@@ -44,6 +54,9 @@ VALOR_SUCATA = 1           # quanto cada sucata (moeda) vale
 
 # HUD (interface)
 COR_HUD_TEXTO = (220, 235, 245)  # cor do texto (branco azulado)
+MSG_SUCATA = "Sucata coletada"
+TEMPO_TEXTO = 3
+VEL_TEXTO = 40
 # tamanho da letra (o canvas é pequeno: 480x270)
 TAM_FONTE_HUD = 18
 MARGEM_HUD = 6                   # distância (px) entre o HUD e a borda da tela

@@ -1,6 +1,6 @@
 import pygame as pg
-from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, ALTURA, VEL_MAX_QUEDA,
-                      TEMPO_DESCER, VEL_DESCER)
+from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, VEL_MAX_QUEDA,
+                      TEMPO_DESCER, VEL_DESCER, VEL_VOO)
 
 class Player:
     def __init__(self, x, y):
@@ -14,12 +14,12 @@ class Player:
         self.tempo_descer = 0
         self.pulo_antes = False
         self.w_antes = False
+        self.respawn_pendente = False
+        self.voando = False  # voo de desenvolvimento (tecla 0, só com --dev)
         
     # limite_esq/limite_dir: até onde o player pode andar na horizontal.
     # por padrão é a tela, mas a sala atual pode passar a sua própria largura.
-    # altura_mapa: altura da sala, usada para saber quando o player caiu para fora dela.
-    def update(self, dt, solidos, plataformas, limite_esq=0, limite_dir=LARGURA,
-               altura_mapa=ALTURA):
+    def update(self, dt, solidos, plataformas, limite_esq=0, limite_dir=LARGURA):
         # teclas
         teclas = pg.key.get_pressed() # identificar pressionamento de tecla e qual tecla foi apertada
         esq = teclas[pg.K_a] or teclas[pg.K_LEFT]
@@ -32,6 +32,16 @@ class Player:
         w_apertou = w and not self.w_antes
         self.pulo_antes = espaco
         self.w_antes = w
+
+        if self.voando:
+            # voo de desenvolvimento: sem gravidade; setas/WASD movem nos dois eixos.
+            # as colisões com sólidos continuam; plataformas são atravessadas.
+            cima = w or teclas[pg.K_UP] or espaco
+            self.vel.x = (dir - esq) * VEL_VOO
+            self.vel.y = (baixo - cima) * VEL_VOO
+            self._mover(dt, solidos, (), limite_esq, limite_dir)
+            self.no_chao = self.na_plataforma = False
+            return
 
         descer = baixo and espaco_apertou
         pulo = (espaco_apertou and not baixo) or w_apertou
@@ -53,6 +63,18 @@ class Player:
         # mecanica de gravidade pra o personagem voltar ao chão.
         self.vel.y += GRAVIDADE * dt
         self.vel.y = min(self.vel.y, VEL_MAX_QUEDA) # limite de velocidade na queda do player
+
+        self._mover(dt, solidos, plataformas, limite_esq, limite_dir)
+
+        apoio = self._apoio(solidos, plataformas)
+        self.no_chao = apoio is not None and self.vel.y >= 0
+        self.na_plataforma = (apoio == "plataforma")
+
+        if self.no_chao:
+            self.vel.y = 0
+            self.pos.y = self.rect.y
+
+    def _mover(self, dt, solidos, plataformas, limite_esq, limite_dir):
 
         # toda ideia de mudança de posição partem de uma mesma premissa:
         # primeiro a velocidade altera conforme aperto da tecla de movimento.
@@ -93,17 +115,6 @@ class Player:
                 self.vel.y = 0
                 self.pos.y = self.rect.y
 
-        apoio = self._apoio(solidos, plataformas)
-        self.no_chao = apoio is not None and self.vel.y >= 0
-        self.na_plataforma = (apoio == "plataforma")
-
-        if self.rect.top > altura_mapa + 200:
-            self.respawn()
-        
-        if self.no_chao:
-            self.vel.y = 0
-            self.pos.y = self.rect.y
-
     def _apoio(self, solidos, plataformas):
         sensor = self.rect.move(0, 1)
         for s in solidos:
@@ -115,12 +126,26 @@ class Player:
                     return "plataforma"
         return None
 
+    # liga/desliga o voo. Ao desligar, zera a velocidade e volta à física normal.
+    def alternar_voo(self):
+        self.voando = not self.voando
+        self.vel.update(0, 0)
+        self.tempo_descer = 0
+        self.no_chao = self.na_plataforma = False
+
     def respawn(self):
+        self.respawn_pendente = False
         self.pos.update(self.spawn)
         self.rect.topleft = (round(self.pos.x), round(self.pos.y))
         self.vel.update(0, 0)
         self.tempo_descer = 0
+        self.no_chao = False
+        self.na_plataforma = False
+
+    def transladar(self, dx, dy):
+        self.pos += (dx, dy)
+        self.rect.move_ip(dx, dy)
 
     # desenha os elementos postos no player e seus atributos na tela
-    def draw(self, tela):
-        pg.draw.rect(tela, COR_PLAYER, self.rect)
+    def draw(self, tela, deslocamento=(0, 0)):
+        pg.draw.rect(tela, COR_PLAYER, self.rect.move(deslocamento))

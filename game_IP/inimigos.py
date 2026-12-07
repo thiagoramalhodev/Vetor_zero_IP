@@ -157,6 +157,6 @@ class Patrulheiro(Inimigo):
             self.direcao *= -1 #se bateu também inverte o sentido
 
         #define interação com o jogador
-        #no momento, faz o player respawnar caso colida, pois ainda não possui HP
+        # O loop recoloca o jogador na sala do checkpoint ao receber dano.
         if self.rect.colliderect(player.rect):
-            player.respawn()
+            player.respawn_pendente = True
