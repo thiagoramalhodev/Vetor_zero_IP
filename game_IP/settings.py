@@ -58,10 +58,27 @@ VEL_PROJETIL_INIMIGO = 190
 COR_TITULO = (230, 230, 255)
 COR_TEXTO = (150, 160, 180)
 COR_SELECIONADO = (255, 210, 80)
-# Colecionáveis
+
+# Colecionáveis (GERAL )
 TAM_COLETAVEL = 8          # tamanho (px) do quadradinho do item (moeda)
+
+# Sucata (moeda de troca)
 COR_SUCATA = (255, 200, 60)  # cor amarela para a moeda
 VALOR_SUCATA = 1           # quanto cada sucata (moeda) vale
+# mensagem que aparece ao coletar a sucata
+MSG_SUCATA = "Sucata coletada"
+# tamanho da letra (o canvas é pequeno: 480x270)
+TAM_FONTE_HUD = 14
+MARGEM_HUD = 6 # distância entre o HUD e a borda da tela
+
+# Item de cura
+COR_CURA = (90, 230, 140)  # cor verde do item de cura
+VALOR_CURA = 25            # quanto de vida o item recupera (provisório)
+MSG_CURA = "Recuperou vida" # mensagem que aparece ao coletar o item de cura
+
+# texto flutuante (aparece ao coletar um item)
+TEMPO_TEXTO = 2 # quanto tempo o texto fica na tela
+VEL_TEXTO = 30 # quão rápido ele sobe
 
 # HUD (interface)
 COR_HUD_TEXTO = (220, 235, 245)  # cor do texto (branco azulado)
@@ -78,22 +95,10 @@ ESPACO_BARRAS = 2           # espaço entre a barra de vida e a de armadura
 ESPACO_HUD = 4 # define o espaço entre os elementos do HUD
 COR_BARRA_VIDA = (220, 60, 60)    # cor vermelha para a barra de vida
 COR_BARRA_ARMADURA = (60, 140, 255)
-
 # faixa de dano (o rastro claro que fica na barra quando toma dano)
 COR_FAIXA_DANO = (255, 220, 200)  # cor clara para a faixa de dano
 TEMPO_ESPERA_FAIXA = 0.5          # define quanto tempo a faixa fica parada antes de descer (s)
 VEL_FAIXA_DANO = 30               # define a velocidade a qual ela desce (pontos de vida por segundo)
-
-# mensagens que aparecem ao coletar itens
-MSG_SUCATA = "Sucata coletada"
-
-# tamanho da letra (o canvas é pequeno: 480x270)
-TAM_FONTE_HUD = 14
-MARGEM_HUD = 6 # distância entre o HUD e a borda da tela
-
-# texto flutuante (aparece ao coletar um item)
-TEMPO_TEXTO = 3 # quanto tempo o texto fica na tela
-VEL_TEXTO = 40 # quão rápido ele sobe
 
 # Minimapa (canto superior direito; segurar Tab expande)
 MINIMAPA_LARGURA = 84   # tamanho (px) da caixa compacta

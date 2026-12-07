@@ -15,7 +15,7 @@ from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerda
                     salas_subsolo, CorredorGancho, Recanto, Poco, Arena)
 from mapa import Mapa, OPOSTO
 from menu import MenuPrincipal
-from colecionaveis import Sucata
+from colecionaveis import Sucata, Cura
 from hud import HUD, TextoFlutuante
 from minimapa import Minimapa
 # ===================================================
@@ -84,6 +84,13 @@ lista_sucatas = [
 sucatas_por_sala = {nome: [] for nome in salas}
 sucatas_por_sala["inicial"] = lista_sucatas
 lista_sucatas = sucatas_por_sala[sala_atual]
+
+# curas da fase, mesma ideia das sucatas (uma lista por sala)
+lista_curas = [
+    Cura(440, 242),  # fica no chão, perto da borda direita da sala inicial
+]
+curas_por_sala = {nome: [] for nome in salas}
+curas_por_sala["inicial"] = lista_curas
 
 # Contador de sucata que o jogador já pegou. Começa em 0.
 # (Por enquanto coloquei aqui no main.py pra não mexer no player.py no momento.)
@@ -233,6 +240,26 @@ while True:
         lista_sucatas = nova_lista_sucatas
         sucatas_por_sala[sala_atual] = lista_sucatas
 
+        lista_curas = curas_por_sala[sala_atual]
+        # --- COLETA DE CURA ---
+        for cura in lista_curas:
+            # só pega o item de cura quando encostar, quando o player tá vivo e com a vida incompleta.
+            # se a vida tá cheia o item fica lá esperando
+            if (player.rect.colliderect(cura.rect) and player.vivo
+                    and player.vida < player.vida_maxima):
+                cura.coletar()
+                player.curar(cura.valor)  # o curar() do player já não passa da vida máxima
+                criar_texto_flutuante(
+                    lista_textos, cura, hud.fonte, levels.largura)
+
+        # lista nova só com as curas que não foram pegas
+        nova_lista_curas = []
+        for cura in lista_curas:
+            if not cura.coletado:
+                nova_lista_curas.append(cura)
+        lista_curas = nova_lista_curas
+        curas_por_sala[sala_atual] = lista_curas
+
         # --- TEXTOS FLUTUANTES ---
         for texto in lista_textos:
             texto.update(dt)
@@ -262,6 +289,8 @@ while True:
                 salas[nome].draw(mundo)
                 for sucata in sucatas_por_sala[nome]:
                     sucata.draw(mundo)
+                for cura in curas_por_sala[nome]:
+                    cura.draw(mundo)
                 canvas.blit(mundo, (limites.x - camera.x, limites.y - camera.y))
         ox, oy = mapa.origens[sala_atual]
         deslocamento = (ox - camera.x, oy - camera.y)

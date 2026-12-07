@@ -1,5 +1,5 @@
 import pygame as pg
-from settings import TAM_COLETAVEL, COR_SUCATA, VALOR_SUCATA, MSG_SUCATA
+from settings import (TAM_COLETAVEL, COR_SUCATA, VALOR_SUCATA, MSG_SUCATA, COR_CURA, VALOR_CURA, MSG_CURA)
 
 # Classe BASE: tudo que é colecionável tem em comum:
 # um retângulo (posição + tamanho), uma cor e se já foi pego
@@ -33,4 +33,12 @@ class Sucata(Colecionavel):
     def __init__(self, x, y):
         super().__init__(x, y, COR_SUCATA, f"+{VALOR_SUCATA} {MSG_SUCATA}")  # chama o __init__ da classe base
         self.valor = VALOR_SUCATA
-        self.mensagem = f"+{self.valor} {MSG_SUCATA}"
+
+
+# Cura também herda de Colecionavel, igual a Sucata.
+# o que muda é só a cor, a mensagem e o valor (quanto de vida recupera)
+class Cura(Colecionavel):
+
+    def __init__(self, x, y):
+        super().__init__(x, y, COR_CURA, f"+{VALOR_CURA} {MSG_CURA}")
+        self.valor = VALOR_CURA
