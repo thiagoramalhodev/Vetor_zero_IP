@@ -5,7 +5,8 @@ from settings import (COR_HUD_TEXTO, TAM_FONTE_HUD, MARGEM_HUD,
                       LARGURA_BARRA, ALTURA_BARRA_VIDA, ALTURA_BARRA_ARMADURA,
                       ESPACO_BARRAS, ESPACO_HUD,
                       COR_BARRA_VIDA, COR_BARRA_ARMADURA, COR_FAIXA_DANO,
-                      TEMPO_ESPERA_FAIXA, VEL_FAIXA_DANO, VIDA_MAXIMA)
+                      TEMPO_ESPERA_FAIXA, VEL_FAIXA_DANO, VIDA_MAXIMA,
+                      LARGURA, ALTURA, TEMPO_AVISO_HABILIDADE)
 
 # ============================================================
 # HUD: as informações fixas na tela
@@ -141,3 +142,35 @@ class TextoFlutuante:
         self.imagem.set_alpha(max(0, int(255 * self.tempo / TEMPO_TEXTO)))
         tela.blit(self.imagem, (round(self._x_dentro_da_sala()) + deslocamento[0],
                                 round(self.pos.y) + deslocamento[1]))
+
+# ============================================================
+# AVISO DE HABILIDADE: confirmação + instrução de uso, fixa na tela
+# (parte de baixo, centralizada) por alguns segundos depois de pegar um item.
+# ============================================================
+class AvisoHabilidade:
+    def __init__(self, fonte, titulo, dica, cor):
+        self.linhas = [fonte.render(titulo, False, cor).convert_alpha(),
+                       fonte.render(dica, False, COR_HUD_TEXTO).convert_alpha()]
+        self.tempo = TEMPO_AVISO_HABILIDADE
+        self.acabou = False
+
+    def update(self, dt):
+        self.tempo -= dt
+        if self.tempo <= 0:
+            self.acabou = True
+
+    def draw(self, tela):
+        # some só no último segundo
+        alpha = max(0, min(255, int(255 * self.tempo)))
+        largura = max(img.get_width() for img in self.linhas) + 2 * ESPACO_HUD
+        altura = sum(img.get_height() for img in self.linhas) + 2 * ESPACO_HUD
+        caixa = pg.Rect(0, 0, largura, altura)
+        caixa.midbottom = (LARGURA // 2, ALTURA - 3 * MARGEM_HUD)
+        fundo = pg.Surface(caixa.size, pg.SRCALPHA)
+        fundo.fill((*COR_HUD_FUNDO, min(alpha, 200)))
+        tela.blit(fundo, caixa)
+        y = caixa.top + ESPACO_HUD
+        for img in self.linhas:
+            img.set_alpha(alpha)
+            tela.blit(img, (LARGURA // 2 - img.get_width() // 2, y))
+            y += img.get_height()
