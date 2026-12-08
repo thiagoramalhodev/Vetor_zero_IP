@@ -12,6 +12,9 @@ ABERTURA_TORRE_CENTRAL = (LARGURA // 2 - 48, LARGURA // 2 + 48)
 # Cada sala tem a sua largura e altura (podem ser maiores que a tela, e aí a
 # câmera rola), seus sólidos, plataformas, inimigos e as saídas para outras salas.
 class Sala:
+    # paredes marcadas onde as garras prendem (as salas que têm sobrescrevem)
+    paredes_agarre = ()
+
     def __init__(self, largura, solidos, plataformas, inimigos, saidas,
                  altura=ALTURA):
         self.largura = largura
@@ -55,6 +58,10 @@ class Sala:
             return MARGEM_ENTRADA, y
         return self.largura - MARGEM_ENTRADA - larg_player, y
 
+    # pontos (x, y) onde o gancho pode prender nesta sala
+    def pontos_ancoragem(self):
+        return []
+
     def draw(self, tela):
         for s in self.solidos:
             pg.draw.rect(tela, COR_CHAO, s)
@@ -64,6 +71,16 @@ class Sala:
             inimigo.draw(tela)
         for proj in self.projeteis_inimigos:
             proj.draw(tela)
+
+    # faixa com ranhuras na face interna de cada parede marcada (escalável)
+    def desenhar_agarres(self, tela):
+        for parede in self.paredes_agarre:
+            interna_direita = parede.centerx < self.largura / 2
+            x = parede.right - 3 if interna_direita else parede.left
+            pg.draw.rect(tela, COR_AGARRE, (x, parede.top, 3, parede.height))
+            ranhura_x = parede.right - 6 if interna_direita else parede.left + 3
+            for y in range(parede.top + 6, parede.bottom - 2, 12):
+                pg.draw.line(tela, COR_AGARRE, (ranhura_x, y), (ranhura_x + 2, y + 3))
 
 
 class AreaInicial(Sala):
@@ -88,6 +105,9 @@ class AreaInicial(Sala):
 class Level1(Sala):
     def __init__(self):
         inicio, fim = ABERTURA_TORRE_CENTRAL
+        # Prolonga a parede esquerda da torre até os apoios da sala central.
+        parede_escalavel = pg.Rect(inicio - P, 0, P, 104)
+        self.paredes_agarre = [parede_escalavel]
         super().__init__(
             largura=LARGURA,
             solidos=[
@@ -96,6 +116,7 @@ class Level1(Sala):
                 pg.Rect(LARGURA - P, 0, P, ALTURA - ALTURA_CHAO - ALTURA_PORTA),
                 pg.Rect(0, 0, inicio, P),
                 pg.Rect(fim, 0, LARGURA - fim, P),
+                parede_escalavel,
             ],
             plataformas=[  # apoios para alcançar as sucatas existentes
                 pg.Rect(50, 200, 175, 8),
@@ -111,21 +132,33 @@ class Level1(Sala):
             saidas={"esquerda": "esquerda", "direita": "direita", "cima": "torre_central"},
         )
 
+    def draw(self, tela):
+        super().draw(tela)
+        self.desenhar_agarres(tela)
+
 
 class TorreCentral(Sala):
     def __init__(self):
         inicio, fim = ABERTURA_TORRE_CENTRAL
         largura, altura = fim - inicio + 2 * P, 400
+        parede_esq = pg.Rect(0, 0, P, altura)
+        parede_dir = pg.Rect(largura - P, 0, P, altura)
+        # as faces internas das duas paredes são escaláveis com as garras
+        self.paredes_agarre = [parede_esq, parede_dir]
         super().__init__(
             largura=largura, altura=altura,
             solidos=[
                 pg.Rect(0, 0, largura, P),
-                pg.Rect(0, 0, P, altura),
-                pg.Rect(largura - P, 0, P, altura),
+                parede_esq,
+                parede_dir,
             ],
             plataformas=[pg.Rect(P, 68, largura - 2 * P - 26, 8)],
             inimigos=[], saidas={"baixo": "inicial"},
         )
+
+    def draw(self, tela):
+        super().draw(tela)
+        self.desenhar_agarres(tela)
 
 
 # ============================================================================
@@ -589,6 +622,7 @@ def salas_subsolo():
 # O pulo normal alcança ~108 px na horizontal (e ~58 px de altura), então
 # nenhum vão é atravessável sem o gancho. Cair no vão leva ao respawn na entrada.
 # Os pontos de ancoragem ficam presos no teto, sobre o meio de cada vão.
+# Com o gancho, segurar E prende a corda na argola (ponto em pontos_ancoragem).
 class CorredorGancho(Sala):
     VAO = 240  # largura de cada vão (bem acima do alcance do pulo normal)
     PILAR = 80  # trecho de chão entre os dois vãos
@@ -600,7 +634,7 @@ class CorredorGancho(Sala):
         vao1 = (borda, borda + self.VAO)
         vao2 = (largura - borda - self.VAO, largura - borda)
         # ancoragens: argolas penduradas no teto, centradas sobre cada vão.
-        # o gancho (etapa futura) deve usar a lista self.ancoragens.
+        # o gancho prende no centro da argola (veja pontos_ancoragem).
         self.ancoragens = [pg.Rect((a + b) // 2 - 6, P, 12, 10) for a, b in (vao1, vao2)]
         self.vaos = [pg.Rect(a, chao, b - a, ALTURA_CHAO) for a, b in (vao1, vao2)]
         super().__init__(
@@ -616,6 +650,9 @@ class CorredorGancho(Sala):
             ],
             plataformas=[], inimigos=[], saidas=saidas,
         )
+
+    def pontos_ancoragem(self):
+        return [(a.centerx, a.bottom + 4) for a in self.ancoragens]
 
     def draw(self, tela):
         super().draw(tela)
@@ -654,7 +691,7 @@ class Recanto(Sala):
 
 # Poço vertical (128 x 810) depois do corredor leste. Porta embaixo à esquerda
 # e abertura no teto para a arena. Sem plataformas: as paredes internas lisas
-# (self.paredes_agarre) são a única subida, preparadas para o wall cling.
+# (self.paredes_agarre) são a única subida, escalada com as garras.
 class Poco(Sala):
     def __init__(self):
         largura, altura = 128, 3 * ALTURA
@@ -674,10 +711,8 @@ class Poco(Sala):
 
     def draw(self, tela):
         super().draw(tela)
-        # faixas nas faces internas indicam onde o wall cling vai agarrar
-        esq, dir = self.paredes_agarre
-        pg.draw.rect(tela, COR_AGARRE, (esq.right - 3, esq.top, 3, esq.height))
-        pg.draw.rect(tela, COR_AGARRE, (dir.left, dir.top, 3, dir.height))
+        # faixas nas faces internas indicam onde as garras agarram
+        self.desenhar_agarres(tela)
 
 
 # Arena (960 x 540) no topo do poço. Chão com abertura central (x 432..528)
