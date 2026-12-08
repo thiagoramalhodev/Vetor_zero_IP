@@ -12,6 +12,7 @@ import sys
 # (é só uma dica para o SDL; nos outros sistemas é ignorada)
 os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
 import pygame as pg
+import random
 from settings import (LARGURA, ALTURA, FPS, COR_FUNDO, MODO_DEV, COR_VOO, ARMADURA_DURABILIDADE, COR_ARMADURA, MSG_ARMADURA_QUEBROU)
 from player import Player
 from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerdaCima,
@@ -22,6 +23,8 @@ from mapa import Mapa, OPOSTO
 from menu import MenuPrincipal
 from colecionaveis import Sucata, Cura, Armadura, criar_gancho, criar_garras
 from hud import HUD, TextoFlutuante, AvisoHabilidade
+from inimigos import eventos_dano
+from settings import (COR_TEXTO_DANO, TEMPO_TEXTO_DANO, VEL_TEXTO_DANO, COR_TEXTO_CRITICO, TEMPO_TEXTO_CRITICO, VEL_TEXTO_CRITICO)
 from minimapa import Minimapa
 # ===================================================
 
@@ -146,6 +149,7 @@ aviso_habilidade = None  # caixa com a instrução depois de pegar um item
 # (Por enquanto coloquei aqui no main.py pra não mexer no player.py no momento.)
 sucata_total = 0
 lista_textos = []
+textos_dano = []
 
 hud = HUD()  # cria o objeto HUD (a fonte é criada aqui dentro, uma vez só)
 # minimapa montado a partir das salas (posições, plataformas e saídas reais)
@@ -255,6 +259,8 @@ while True:
             sala_atual = levels.saidas[lado]
             levels = salas[sala_atual]
             lista_textos.clear()
+            textos_dano.clear()
+            eventos_dano.clear()
             player.soltar_gancho()  # a corda não atravessa para outra sala
             player.e_usado = True
             if lado in ("cima", "baixo"):
@@ -281,6 +287,8 @@ while True:
         if player.respawn_pendente or player.rect.top > levels.altura + 200:
             if sala_atual != sala_spawn:
                 lista_textos.clear()
+                textos_dano.clear()
+                eventos_dano.clear()
             sala_atual = sala_spawn
             levels = salas[sala_atual]
             player.respawn()
@@ -373,6 +381,25 @@ while True:
                 nova_lista_textos.append(texto)
         lista_textos = nova_lista_textos
 
+ # --- NÚMEROS DE DANO ---
+        # transforma os eventos que os inimigos registraram em textos flutuantes
+        for x, y, valor, critico in eventos_dano:
+            if critico:
+                textos_dano.append(TextoFlutuante(
+                    x + random.randint(-6, 6), y - 6, f"{valor}!", COR_TEXTO_CRITICO,
+                    hud.fonte_critico, levels.largura,
+                    TEMPO_TEXTO_CRITICO, VEL_TEXTO_CRITICO))
+            else:
+                textos_dano.append(TextoFlutuante(
+                    x + random.randint(-6, 6), y, str(valor), COR_TEXTO_DANO,
+                    hud.fonte, levels.largura,
+                    TEMPO_TEXTO_DANO, VEL_TEXTO_DANO))
+        eventos_dano.clear()
+
+        for texto in textos_dano:
+            texto.update(dt)
+        textos_dano[:] = [t for t in textos_dano if not t.acabou]
+    
         # --- CÂMERA ---
         camera = mapa.camera(sala_atual, player.rect)
 
@@ -402,6 +429,8 @@ while True:
         deslocamento = (ox - camera.x, oy - camera.y)
         player.draw(canvas, deslocamento)
         for texto in lista_textos:
+            texto.draw(canvas, deslocamento)
+        for texto in textos_dano:
             texto.draw(canvas, deslocamento)
         # HUD direto no canvas = fica fixo na tela, por cima do mundo
         hud.draw(canvas, sucata_total, player.vida, player.vida_maxima, player.armadura, ARMADURA_DURABILIDADE)

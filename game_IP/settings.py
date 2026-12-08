@@ -100,6 +100,8 @@ COR_BARRA_INIMIGO_VIDA = (220, 60, 60)
 COR_BARRA_INIMIGO_BORDA = (150, 160, 180)
 TEMPO_ESPERA_FAIXA_INIMIGO = 0.35  
 VEL_FAIXA_DANO_INIMIGO = 3
+COR_CACADOR = (200, 90, 40)
+VEL_CACADOR = 70
 # cor do menu do jogo
 COR_TITULO = (230, 230, 255)
 COR_TEXTO = (150, 160, 180)
@@ -193,4 +195,16 @@ ALTURA_CHAO = 20  # espessura do chão das salas
 MARGEM_ENTRADA = 16  # distância (px) da borda onde o player aparece ao entrar numa sala
 ESPESSURA_PAREDE = 16  # espessura das paredes e tetos das salas
 ALTURA_PORTA = 60  # altura da passagem nas paredes laterais com saída
-#
+
+# --- números de dano ---
+COR_TEXTO_DANO = (255, 255, 255)
+TEMPO_TEXTO_DANO = 0.7
+VEL_TEXTO_DANO = 40
+
+COR_TEXTO_CRITICO = (255, 210, 60)
+TEMPO_TEXTO_CRITICO = 1.0
+VEL_TEXTO_CRITICO = 30
+ACRESCIMO_FONTE_CRITICO = 6   # quanto a fonte do crítico é maior que a do HUD
+
+CHANCE_CRITICO = 0.15         # 15% de chance
+MULT_CRITICO = 2              # dano dobrado no crítico

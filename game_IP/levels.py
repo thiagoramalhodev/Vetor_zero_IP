@@ -2,7 +2,7 @@ import pygame as pg
 from settings import (LARGURA, ALTURA, COR_CHAO, COR_PLATAFORMA,
                       LARGURA_SALA_LATERAL, MARGEM_ENTRADA, ALTURA_CHAO,
                       ESPESSURA_PAREDE, ALTURA_PORTA, COR_ANCORAGEM, COR_AGARRE)
-from inimigos import Patrulheiro, Atirador, Bombardeiro
+from inimigos import Patrulheiro, Atirador, Bombardeiro, Cacador
 
 P = ESPESSURA_PAREDE  # apelido curto, usado muito nos layouts abaixo
 ABERTURA_TORRE_CENTRAL = (LARGURA // 2 - 48, LARGURA // 2 + 48)
@@ -197,7 +197,7 @@ class SalaEsquerda(Sala):
                 pg.Rect(227, 24, 16, 8),  # deixa espaço para sair pelas bordas
             ],
             inimigos=[
-                Patrulheiro(420, chao - 30),
+                Cacador(420, chao - 30),
                 Bombardeiro(700, 330),
                 Patrulheiro(1050, chao - 30),
                 Atirador(1210, chao - 60, alcance=220),  # em cima do obstáculo baixo
@@ -428,7 +428,7 @@ class SalaDireita(Sala):
                 pg.Rect(1262, 24, 16, 8),
             ],
             inimigos=[
-                Patrulheiro(620, chao - 30),
+                Cacador(620, chao - 30),
                 Atirador(1000, chao - 30, cadencia=1.5),
                 Bombardeiro(850, 140),
                 Patrulheiro(1170, 37),  # na plataforma (1150, 67), guardando a subida
@@ -515,7 +515,7 @@ class Galeria(Sala):
                 Atirador(640, chao - 56),   # em cima do 1º bloco
                 Bombardeiro(900, 160),
                 Atirador(1110, chao - 62),  # em cima do 2º bloco
-                Patrulheiro(1300, chao - 30),
+                Cacador(1300, chao - 30),
                 Bombardeiro(1380, 150),
             ],
             saidas={"esquerda": "direita", "baixo": "terracos"},
@@ -557,7 +557,7 @@ class Terracos(Sala):
                 Bombardeiro(500, 250),
                 Bombardeiro(250, 380),
                 Atirador(650, chao - 30),
-                Patrulheiro(900, chao - 30),
+                Cacador(900, chao - 30),
             ],
             saidas={"cima": "galeria", "baixo": "cisterna"},
         )
@@ -641,7 +641,7 @@ def salas_subsolo():
             degraus=[(175, 221, 200), (310, 172, 142), (395, 123, 150),
                      (387, 74, 124), (417, 24, 28)],
             estruturas=(pg.Rect(570, 248, 136, 22), pg.Rect(730, 229, 100, 41)),
-            inimigos=[Patrulheiro(250, 240), Patrulheiro(600, 218), Atirador(770, 199), Bombardeiro(620, 110)],
+            inimigos=[Cacador(250, 240), Patrulheiro(600, 218), Atirador(770, 199), Bombardeiro(620, 110)],
         ),
         "santuario": Santuario(),
     }
@@ -781,7 +781,7 @@ class Arena(Sala):
                 Atirador(P + 20, chao - 70, alcance=300),
                 Atirador(largura - P - 40, chao - 70, alcance=300),
                 Patrulheiro(250, chao - 30),
-                Patrulheiro(700, chao - 30),
+                Cacador(700, chao - 30),
                 Bombardeiro(300, 250),
                 Bombardeiro(650, 250),
             ],
