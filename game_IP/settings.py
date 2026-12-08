@@ -66,6 +66,24 @@ VEL_DESCER_PAREDE = 140    # S/seta para baixo
 VEL_TOPO_PAREDE = -240     # impulso ao chegar no topo da parede (sobe na borda)
 TEMPO_SEM_AGARRE = 0.2     # depois de pular da parede, não agarra de novo logo
 
+# Combate - revólver ultrassônico (disparos EMP)
+MUNICAO_MAX = 6            # balas no tambor
+CADENCIA_TIRO = 0.22       # tempo mínimo entre um tiro e outro (s)
+TEMPO_RECARGA = 1.1        # tempo para recarregar o tambor inteiro (s)
+VEL_TIRO = 420             # velocidade da bala (px/s)
+TEMPO_VIDA_TIRO = 0.7      # quanto tempo a bala existe antes de sumir (alcance = VEL * TEMPO)
+TAM_TIRO = 4               # tamanho (px) da hitbox da bala
+DANO_TIRO = 1              # dano de vida por bala
+SOBRECARGA_TIRO = 25       # quanto cada bala enche a barra de sobrecarga EMP do inimigo (0 a 100)
+COR_TIRO = (120, 230, 255)        # ciano neon (cor "tecnológica" do Bullseye)
+COR_TIRO_NUCLEO = (235, 255, 255) # centro mais claro da bala
+TEMPO_IMPACTO = 0.12       # duração do faiscado quando a bala bate em algo (s)
+# mira automática estilo Dead Cells: o player só mira para os lados, mas se tiver um inimigo
+# na frente dentro deste "cone", o tiro é redirecionado sozinho para ele
+ALCANCE_AUTOMIRA = 230     # distância máxima (px) para a mira travar em um inimigo
+ANGULO_AUTOMIRA = 50       # abertura do cone (graus para cima ou para baixo da horizontal)
+COR_ALVO_MIRA = (255, 90, 90)  # cor das marcações em volta do inimigo travado
+
 # Inimigos (valores base)
 COR_INIMIGO = (220, 60, 60)  # inimigo de cor vermelha
 VEL_INIMIGO = 65  # velocidade do inimigo

@@ -231,7 +231,8 @@ while True:
         limite_esq, limite_dir = levels.limites_x()
         solidos, plataformas = mapa.colisoes(sala_atual)
         player.update(dt, solidos, plataformas, limite_esq, limite_dir,
-                      levels.pontos_ancoragem(), mapa.agarres(sala_atual))
+                      ancoragens=levels.pontos_ancoragem(),
+                      agarres=mapa.agarres(sala_atual), inimigos=levels.inimigos)
 
         # faixa de dano da barra de vida
         hud.update(dt, player.vida)
