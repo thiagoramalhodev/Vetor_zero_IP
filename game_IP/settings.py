@@ -24,8 +24,8 @@ COR_FUNDO = (20, 25, 35)
 COR_PLAYER = (0, 200, 255)
 COR_CHAO = (60, 80, 110)
 COR_PLATAFORMA = (90, 130, 160)
-COR_ANCORAGEM = (230, 200, 70)  # pontos de ancoragem do futuro gancho
-COR_AGARRE = (120, 70, 80)  # faixas das paredes preparadas para wall cling
+COR_ANCORAGEM = (230, 200, 70)  # argolas onde o gancho prende
+COR_AGARRE = (120, 70, 80)  # faixas das paredes escaláveis com as garras
 #
 
 # Físicas do player e mecanicas.
@@ -45,7 +45,26 @@ VEL_PULO_DUPLO = -290
 TEMPO_INVENCIVEL_DASH = 0.2
 VIDA_MAXIMA = 100
 TEMPO_INVENCIVEL_DANO = 1
-TEMPO_BUFFER_PULO = 0.1 
+TEMPO_BUFFER_PULO = 0.1
+
+# Gancho (segurar E perto de uma argola, depois de coletar o item)
+# Valores ajustados para os vãos de 240 px do CorredorGancho (argola a 202 px
+# acima dos pés na beirada): dá para prender já da beirada e soltar no pilar.
+ALCANCE_GANCHO = 250       # distância máxima (px) entre o player e a argola
+CORDA_MIN = 50             # corda mais curta possível (não encosta na argola)
+CORDA_MAX = 175            # comprimento máximo; acima disso a corda recolhe
+VEL_RECOLHER_CORDA = 300   # px/s com que a corda recolhe até CORDA_MAX
+ACEL_BALANCO = 300         # aceleração horizontal de A/D enquanto balança
+VEL_MAX_BALANCO = 380      # limite de velocidade pendurado
+ACEL_AR_IMPULSO = 520      # freio ao apertar contra o impulso depois de soltar
+ARRASTO_AR_IMPULSO = 90    # freio leve sem apertar nada depois de soltar
+COR_CORDA = (210, 190, 140)
+
+# Garras (escalar paredes marcadas, depois de coletar o item)
+VEL_SUBIR_PAREDE = 95      # W/seta para cima
+VEL_DESCER_PAREDE = 140    # S/seta para baixo
+VEL_TOPO_PAREDE = -240     # impulso ao chegar no topo da parede (sobe na borda)
+TEMPO_SEM_AGARRE = 0.2     # depois de pular da parede, não agarra de novo logo
 
 # Combate - revólver ultrassônico (disparos EMP)
 MUNICAO_MAX = 6            # balas no tambor
@@ -93,6 +112,16 @@ MARGEM_HUD = 6 # distância entre o HUD e a borda da tela
 COR_CURA = (90, 230, 140)  # cor verde do item de cura
 VALOR_CURA = 25            # quanto de vida o item recupera (provisório)
 MSG_CURA = "Recuperou vida" # mensagem que aparece ao coletar o item de cura
+
+# Itens de habilidade (coletados uma vez por partida)
+TAM_ITEM_HABILIDADE = 12
+COR_GANCHO = (230, 200, 70)
+COR_GARRAS = (235, 120, 130)
+MSG_GANCHO = "Gancho obtido!"
+DICA_GANCHO = "Segure E perto de uma argola. A/D balança, solte E para se lançar."
+MSG_GARRAS = "Garras obtidas!"
+DICA_GARRAS = "Segure a direção contra paredes marcadas. W sobe, S desce."
+TEMPO_AVISO_HABILIDADE = 4.5  # segundos que a instrução fica na tela
 
 # texto flutuante (aparece ao coletar um item)
 TEMPO_TEXTO = 2 # quanto tempo o texto fica na tela
