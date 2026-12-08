@@ -1,5 +1,11 @@
+import math
+
 import pygame as pg
-from settings import (TAM_COLETAVEL, COR_SUCATA, VALOR_SUCATA, MSG_SUCATA, COR_CURA, VALOR_CURA, MSG_CURA, COR_ARMADURA, ARMADURA_DURABILIDADE, MSG_ARMADURA, LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA)
+
+from settings import (TAM_COLETAVEL, COR_SUCATA, VALOR_SUCATA, MSG_SUCATA, COR_CURA, VALOR_CURA, MSG_CURA, TAM_ITEM_HABILIDADE, COR_GANCHO, COR_GARRAS, MSG_GANCHO, DICA_GANCHO,MSG_GARRAS, DICA_GARRAS, COR_ARMADURA, ARMADURA_DURABILIDADE, MSG_ARMADURA, LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA)
+
+# Classe BASE: tudo que é colecionável tem em comum:
+# um retângulo (posição + tamanho), uma cor e se já foi pego
 
 # Classe BASE: tudo o que é colecionável tem em comum:
 # um retângulo (posição + tamanho), uma cor, um texto flutuante e se já foi pego
@@ -50,3 +56,42 @@ class Armadura(Colecionavel):
     def __init__(self, x, y):
         super().__init__(x, y, COR_ARMADURA, MSG_ARMADURA, LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA)
         self.valor = ARMADURA_DURABILIDADE
+
+# Item de habilidade: libera uma mecânica nova para o resto da partida.
+# habilidade = "gancho" ou "garras" (o main.py liga a habilidade no player).
+# dica = instrução curta de uso, mostrada no HUD logo depois de pegar.
+class ItemHabilidade(Colecionavel):
+
+    def __init__(self, x, y, habilidade, cor, mensagem, dica):
+        super().__init__(x, y, cor, mensagem)
+        self.rect.size = (TAM_ITEM_HABILIDADE, TAM_ITEM_HABILIDADE)
+        self.habilidade = habilidade
+        self.dica = dica
+        self.tempo = 0  # usado só para o item flutuar um pouquinho
+
+    def update(self, dt):
+        self.tempo += dt
+
+    # desenhado com formas simples (sem asset novo): moldura + símbolo
+    def draw(self, tela):
+        flutua = round(math.sin(self.tempo * 3) * 1.5)
+        r = self.rect.move(0, flutua)
+        pg.draw.rect(tela, (20, 25, 35), r)
+        pg.draw.rect(tela, self.cor, r, 1)
+        if self.habilidade == "gancho":
+            # haste + ponta curva do gancho
+            pg.draw.line(tela, self.cor, (r.centerx, r.top + 2), (r.centerx, r.bottom - 4))
+            pg.draw.arc(tela, self.cor, (r.centerx - 5, r.bottom - 7, 6, 5), math.pi, 2 * math.pi)
+        else:
+            # três garras
+            for i in (-3, 0, 3):
+                pg.draw.line(tela, self.cor, (r.centerx + i - 1, r.top + 3),
+                             (r.centerx + i + 1, r.bottom - 3))
+
+
+def criar_gancho(x, y):
+    return ItemHabilidade(x, y, "gancho", COR_GANCHO, MSG_GANCHO, DICA_GANCHO)
+
+
+def criar_garras(x, y):
+    return ItemHabilidade(x, y, "garras", COR_GARRAS, MSG_GARRAS, DICA_GARRAS)
