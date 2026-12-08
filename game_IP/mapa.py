@@ -27,6 +27,7 @@ class Mapa:
             list(self.limites_salas.values()))
         self.passagens = self._montar_passagens()
         self._colisoes = {nome: self._montar_colisoes(nome) for nome in salas}
+        self._agarres = {nome: self._montar_agarres(nome) for nome in salas}
 
     # ---------- montagem do mapa ----------
 
@@ -124,6 +125,18 @@ class Mapa:
 
     def colisoes(self, nome):
         return self._colisoes[nome]
+
+    # paredes escaláveis da sala e das vizinhas de cima/baixo (no sistema da sala),
+    # para a escalada continuar ao cruzar a divisa (ex: topo do poço -> arena).
+    def _montar_agarres(self, nome):
+        agarres = list(self.salas[nome].paredes_agarre)
+        for _, destino in self.vizinhas_verticais(nome):
+            dx, dy = self.deslocamento(destino, nome)
+            agarres.extend(r.move(dx, dy) for r in self.salas[destino].paredes_agarre)
+        return agarres
+
+    def agarres(self, nome):
+        return self._agarres[nome]
 
     def camera(self, nome, jogador):
         sala = self.limites_salas[nome]
