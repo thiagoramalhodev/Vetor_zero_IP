@@ -34,6 +34,7 @@ class Sucata(Colecionavel):
         super().__init__(x, y, COR_SUCATA, f"+{VALOR_SUCATA} {MSG_SUCATA}")  # chama o __init__ da classe base
         self.valor = VALOR_SUCATA
 
+
 # Cura também herda de Colecionavel, igual a Sucata.
 # o que muda é só a cor, a mensagem e o valor (quanto de vida recupera)
 class Cura(Colecionavel):

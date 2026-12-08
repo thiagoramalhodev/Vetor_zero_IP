@@ -164,7 +164,7 @@ class ProjetilInimigo:
                 self.ativo = False
                 return
         if self.rect.colliderect(player.rect): #testa se o hitbox atingiu o player
-            player.respawn() #jogador respawna pq ainda n tem vida
+            player.respawn_pendente = True #jogador respawna pq ainda n tem vida (o main.py faz o respawn)
             self.ativo = False #projétil some
     
     def draw(self, tela): #desenhar o projétil na tela, provisório até implementar sprites
@@ -189,7 +189,7 @@ class Patrulheiro(Inimigo):
         #define interação com o jogador
         #no momento, faz o player respawnar caso colida, pois ainda não possui HP
         if self.rect.colliderect(player.rect):
-            player.respawn()
+            player.respawn_pendente = True  # o main.py faz o respawn (e volta à sala do spawn)
 
 class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
     COMPRIMENTO_MIRA = 300 #comprimento máximo do laser travado (px), igual pra todos os atiradores, independente do alcance
@@ -239,7 +239,7 @@ class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
                 self.fim_mira = None
 
         if self.rect.colliderect(player.rect): #se colidiu com o player, faz ele respawnar
-            player.respawn()
+            player.respawn_pendente = True  # o main.py faz o respawn (e volta à sala do spawn)
 
     #avança a partir do atirador na direção travada até bater num sólido, no alcance máximo ou na borda da sala
     def calcular_fim_mira(self, solidos, passo=4):

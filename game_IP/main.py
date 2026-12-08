@@ -7,10 +7,13 @@ customizado/feito nas outras será organizado e executado.
 # IMPORTS DE OUTRAS PASTAS OU DE BIBLIOTECAS PYTHON.
 import pygame as pg
 import sys
-from settings import LARGURA, ALTURA, FPS, COR_FUNDO
+from settings import LARGURA, ALTURA, FPS, COR_FUNDO, MODO_DEV, COR_VOO
 from player import Player
-from levels import (Level1, SalaEsquerda, SalaDireita, SalaEsquerdaCima,
-                    SalaEsquerdaBaixo, SalaDireitaCima, SalaDireitaBaixo)
+from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerdaCima,
+                    SalaEsquerdaBaixo, SalaDireitaCima, SalaDireitaBaixo, Galeria, Terracos,
+                    Posto, Mirante, Passarela, Relicario, SalaMercador, TorreCentral,
+                    salas_subsolo, CorredorGancho, Recanto, Poco, Arena)
+from mapa import Mapa, OPOSTO
 from menu import MenuPrincipal
 from colecionaveis import Sucata, Cura
 from hud import HUD, TextoFlutuante
@@ -31,31 +34,39 @@ pausado = False  # utilizado para freezar o jogo quando for minizado, pra n fica
 # todas as salas do mapa, criadas uma vez só (assim cada sala guarda o seu estado,
 # ex: inimigos derrotados continuam derrotados ao voltar).
 salas = {
+    "antecamara": AreaInicial(),
     "inicial": Level1(),
+    "torre_central": TorreCentral(),
     "esquerda": SalaEsquerda(),
     "direita": SalaDireita(),
     "esquerda_cima": SalaEsquerdaCima(),
+    "posto": Posto(),
+    "mirante": Mirante(),
+    "passarela": Passarela(),
+    "relicario": Relicario(),
+    # ramo esquerdo: esquerda_cima -> corredor oeste -> recanto
+    "corredor_oeste": CorredorGancho({"direita": "esquerda_cima", "esquerda": "recanto"}),
+    "recanto": Recanto(),
     "esquerda_baixo": SalaEsquerdaBaixo(),
+    "mercador": SalaMercador(),
     "direita_cima": SalaDireitaCima(),
+    # ramo superior direito: direita_cima -> corredor leste -> poço -> arena
+    "corredor_leste": CorredorGancho({"esquerda": "direita_cima", "direita": "poco"}),
+    "poco": Poco(),
+    "arena": Arena(),
     "direita_baixo": SalaDireitaBaixo(),
+    "galeria": Galeria(),
+    "terracos": Terracos(),
+    **salas_subsolo(),
 }
-# minimapa montado a partir das salas (posições, plataformas e saídas reais)
-# (precisa ficar DEPOIS do dicionário "salas", porque recebe ele como argumento)
-minimapa = Minimapa(salas)
-# lado por onde o player entra na sala nova, dado o lado por onde saiu da antiga
-# (saiu pela esquerda -> entra pela direita; subiu pelo teto -> entra pelo chão)
-LADO_OPOSTO = {"esquerda": "direita", "direita": "esquerda",
-               "cima": "baixo", "baixo": "cima"}
-sala_atual = "inicial"
+sala_atual = sala_spawn = "antecamara"
 levels = salas[sala_atual]  # sala onde o player está agora
-# superfície do tamanho da sala: o mundo é desenhado aqui e depois a câmera
-# recorta o pedaço visível para o canvas.
-mundo = pg.Surface((levels.largura, levels.altura))
-# posição da câmera dentro da sala (canto superior esquerdo da tela)
-camera_x = 0
-camera_y = 0
-# cria um objeto da classe Player da pasta de player.py.
-player = Player(50, 150)
+mapa = Mapa(salas, sala_atual)
+superficies = {
+    nome: pg.Surface((sala.largura, sala.altura)).convert()
+    for nome, sala in salas.items()
+}
+player = Player(56, 215)
 menu = MenuPrincipal("Vetor Zero", ["Jogar", "Sair"])  # cria o menu
 menu_pausa = MenuPrincipal("PAUSA", ["Continuar Jogando", "Sair"])
 estado = "menu"  # começa no menu
@@ -69,9 +80,10 @@ lista_sucatas = [
     Sucata(390, 145),   # em cima da plataforma 5
     Sucata(300, 238),   # no chão
 ]
-# sucatas de cada sala (por enquanto só a sala inicial tem sucata)
+# sucatas de cada sala (por enquanto só a sala central tem sucata)
 sucatas_por_sala = {nome: [] for nome in salas}
 sucatas_por_sala["inicial"] = lista_sucatas
+lista_sucatas = sucatas_por_sala[sala_atual]
 
 # curas da fase, mesma ideia das sucatas (uma lista por sala)
 lista_curas = [
@@ -83,10 +95,11 @@ curas_por_sala["inicial"] = lista_curas
 # Contador de sucata que o jogador já pegou. Começa em 0.
 # (Por enquanto coloquei aqui no main.py pra não mexer no player.py no momento.)
 sucata_total = 0
-
-lista_textos = []   # textos flutuantes que estão na tela agora
+lista_textos = []
 
 hud = HUD()  # cria o objeto HUD (a fonte é criada aqui dentro, uma vez só)
+# minimapa montado a partir das salas (posições, plataformas e saídas reais)
+minimapa = Minimapa(mapa)
 
 
 # cria o texto flutuante em cima do item que foi pego.
@@ -111,10 +124,15 @@ def criar_texto_flutuante(lista, item, fonte, largura_sala):
 while True:
 
     # dt é o delta time, extremamente importante: é o tempo que passou desde o último frame
+    dt = relogio.tick(FPS) / 1000
+
+    # sequencia lógica da run do jogo: eventos -> atualização das lógicas -> desenhamento -> disposição do que foi desenhado.
+
+    # dt é o delta time, extremamente importante: é o tempo que passou desde o último frame
+
+    # origin/criacao-de-inimigos-base
     # importante para calcular quantidade de px / s, seja velocidade ou até mesmo aceleração
     # o relogio.tick(FPS) basicamente faz uma sincronização do jogo com os frames por segundo. Ele da um valor em ms
-    # (ATENÇÃO: o tick só pode aparecer UMA vez por frame, senão o jogo fica lento)
-    dt = relogio.tick(FPS) / 1000
     # evita que o retangulo bugue para fora da tela ao minimizar a janela ou sair da tela.
     dt = min(dt, 1 / 30)
 
@@ -145,6 +163,10 @@ while True:
             if evento.type == pg.KEYDOWN and evento.key == pg.K_ESCAPE:
                 estado = "pausa"
                 menu_pausa.indice = 0
+            # voo de desenvolvimento: só existe quando o jogo foi iniciado com --dev
+            if (MODO_DEV and evento.type == pg.KEYDOWN
+                    and evento.key in (pg.K_0, pg.K_KP0)):
+                player.alternar_voo()
 
         elif estado == "pausa":
             # CORRIGIDO: era "evento == pg.K_ESCAPE", o certo é "evento.key"
@@ -157,34 +179,32 @@ while True:
                 pg.quit()
                 sys.exit()
 
-    # --- ATUALIZAÇÃO ---
-    # so atualiza os eventos do jogo enquanto o jogador estiver jogando de fato
-    # (inimigos, sucatas e câmera também param quando a janela perde o foco)
+    # so atualiza os eventos do jogo enquanto o jogador estiver jogando de fato.
     if not pausado and estado == "jogando":
-
-        # --- PLAYER ---
         limite_esq, limite_dir = levels.limites_x()
-        player.update(dt, levels.solidos, levels.plataformas,
-                      limite_esq, limite_dir, levels.altura)
-        
+        solidos, plataformas = mapa.colisoes(sala_atual)
+        player.update(dt, solidos, plataformas, limite_esq, limite_dir)
+
         # faixa de dano da barra de vida
         hud.update(dt, player.vida)
 
         # --- TRANSIÇÃO ENTRE SALAS ---
         lado = levels.saida_cruzada(player.rect)
         if lado is not None:
+            anterior = sala_atual
             sala_atual = levels.saidas[lado]
             levels = salas[sala_atual]
-            lista_sucatas = sucatas_por_sala[sala_atual]
-            lista_textos = []  # texto da sala antiga não vai para a nova
-            mundo = pg.Surface((levels.largura, levels.altura))
-            lado_entrada = LADO_OPOSTO[lado]
-            x, y = levels.posicao_entrada(
-                lado_entrada, player.rect.width, player.rect.height)
-            player.spawn.update(x, y)  # respawn passa a ser a entrada da sala
-            player.respawn()  # coloca o player na entrada, parado
+            lista_textos.clear()
+            if lado in ("cima", "baixo"):
+                player.transladar(*mapa.deslocamento(anterior, sala_atual))
+            else:
+                sala_spawn = sala_atual
+                player.spawn.update(levels.posicao_entrada(
+                    OPOSTO[lado], player.rect.width, player.rect.height))
+                player.respawn()
 
-        # --- INIMIGOS ---
+    # --- ATUALIZAÇÃO (só roda enquanto está jogando) ---
+    if estado == "jogando":
         # gerenciador do ciclo de vida dos inimigos
         for inimigo in levels.inimigos[:]:
             inimigo.update(dt, levels.solidos, levels.plataformas,
@@ -192,6 +212,14 @@ while True:
             if not inimigo.vivo:
                 # remove inimigo morto da lista de inimigos
                 levels.inimigos.remove(inimigo)
+
+        if player.respawn_pendente or player.rect.top > levels.altura + 200:
+            if sala_atual != sala_spawn:
+                lista_textos.clear()
+            sala_atual = sala_spawn
+            levels = salas[sala_atual]
+            player.respawn()
+        lista_sucatas = sucatas_por_sala[sala_atual]
 
         # --- COLETA DE SUCATA ---
         # Passa por cada sucata da lista, uma de cada vez.
@@ -244,49 +272,46 @@ while True:
         lista_textos = nova_lista_textos
 
         # --- CÂMERA ---
-        # centraliza no player e para nas bordas da sala (sem mostrar fora do mapa)
-        camera_x = player.rect.centerx - LARGURA // 2
-        camera_x = max(0, min(camera_x, levels.largura - LARGURA))
-        camera_y = player.rect.centery - ALTURA // 2
-        camera_y = max(0, min(camera_y, levels.altura - ALTURA))
+        camera = mapa.camera(sala_atual, player.rect)
 
     # --- DESENHO ---
     canvas.fill(COR_FUNDO)  # desenha essa cor base para toda a tela
 
     if estado == "menu":
         menu.draw(canvas)
-
     elif estado == "jogando":
-        # o jogo é desenhado UMA vez só: tudo do mundo vai para a superfície da sala,
-        # em coordenadas da sala
-        mundo.fill(COR_FUNDO)
-        levels.draw(mundo)  # criação do level na tela
-        for sucata in lista_sucatas:  # desenha cada sucata que ainda não foi coletada
-            sucata.draw(mundo)
-        player.draw(mundo)  # criação do player na tela
-
-        for cura in lista_curas:  # desenha as curas que ainda estão na sala
-            cura.draw(mundo)
-        for texto in lista_textos:  # texto por cima do player, ainda no mundo
-            texto.draw(mundo)
-        # a câmera recorta o pedaço visível da sala e cola no canvas
-        canvas.blit(mundo, (-camera_x, -camera_y))
-        # HUD por último, direto no canvas = fica fixo na tela, por cima de tudo
+        visiveis = [sala_atual, *(nome for _, nome in mapa.vizinhas_verticais(sala_atual))]
+        for nome in visiveis:
+            limites = mapa.limites_salas[nome]
+            if limites.colliderect(camera):
+                mundo = superficies[nome]
+                mundo.fill(COR_FUNDO)
+                salas[nome].draw(mundo)
+                for sucata in sucatas_por_sala[nome]:
+                    sucata.draw(mundo)
+                for cura in curas_por_sala[nome]:
+                    cura.draw(mundo)
+                canvas.blit(mundo, (limites.x - camera.x, limites.y - camera.y))
+        ox, oy = mapa.origens[sala_atual]
+        deslocamento = (ox - camera.x, oy - camera.y)
+        player.draw(canvas, deslocamento)
+        for texto in lista_textos:
+            texto.draw(canvas, deslocamento)
+        # HUD direto no canvas = fica fixo na tela, por cima do mundo
         hud.draw(canvas, sucata_total, player.vida, player.vida_maxima)
         # minimapa no canto superior direito; segurando Tab ele expande.
+        # só muda o desenho: o jogo continua rodando e respondendo aos controles.
         mapa_expandido = pg.key.get_pressed()[pg.K_TAB]
         minimapa.draw(canvas, sala_atual, player.rect, mapa_expandido)
-
+        if player.voando:
+            aviso = hud.fonte.render("VOO (0)", False, COR_VOO)
+            canvas.blit(aviso, (6, ALTURA - 6 - aviso.get_height()))
     elif estado == "pausa":
         menu_pausa.draw(canvas)
-
-    # --- DISPOSIÇÃO NA TELA ---
-    # escala o canvas para o tamanho da janela, mantendo a proporção
     jw, jh = janela.get_size()
     esc = max(1, min(jw // LARGURA, jh // ALTURA))
     w, h = LARGURA * esc, ALTURA * esc
     janela.fill((0, 0, 0))   # faixas pretas se sobrar espaço
     janela.blit(pg.transform.scale(canvas, (w, h)),
                 ((jw - w) // 2, (jh - h) // 2))
-    # o flip é o ÚLTIMO comando do loop, depois de copiar o canvas para a janela
     pg.display.flip()

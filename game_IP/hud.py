@@ -134,9 +134,10 @@ class TextoFlutuante:
         if self.tempo <= 0:
             self.acabou = True
 
-    def draw(self, tela):
+    # deslocamento: onde a sala começa no canvas (a câmera desenha várias salas juntas)
+    def draw(self, tela, deslocamento=(0, 0)):
         # Opacidade vai de 255 (visível) até 0 (invisível), acompanhando
         # o tempo que sobra. Assim o texto some aos poucos.
         self.imagem.set_alpha(max(0, int(255 * self.tempo / TEMPO_TEXTO)))
-        tela.blit(self.imagem, (round(self._x_dentro_da_sala()),
-                                round(self.pos.y)))
+        tela.blit(self.imagem, (round(self._x_dentro_da_sala()) + deslocamento[0],
+                                round(self.pos.y) + deslocamento[1]))
