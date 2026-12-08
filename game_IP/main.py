@@ -5,8 +5,14 @@ customizado/feito nas outras será organizado e executado.
 """
 
 # IMPORTS DE OUTRAS PASTAS OU DE BIBLIOTECAS PYTHON.
-import pygame as pg
+import os
 import sys
+
+# no Windows com escala de tela (ex.: 125%), usa os pixels reais do monitor;
+# sem isso o sistema amplia a janela de novo e a imagem fica borrada.
+# (é só uma dica para o SDL; nos outros sistemas é ignorada)
+os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
+import pygame as pg
 from settings import LARGURA, ALTURA, FPS, COR_FUNDO, MODO_DEV, COR_VOO
 from player import Player
 from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerdaCima,
@@ -15,8 +21,8 @@ from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerda
                     salas_subsolo, CorredorGancho, Recanto, Poco, Arena)
 from mapa import Mapa, OPOSTO
 from menu import MenuPrincipal
-from colecionaveis import Sucata, Cura
-from hud import HUD, TextoFlutuante
+from colecionaveis import Sucata, Cura, criar_gancho, criar_garras
+from hud import HUD, TextoFlutuante, AvisoHabilidade
 from minimapa import Minimapa
 # ===================================================
 
@@ -24,10 +30,42 @@ pg.init()  # inicializa a biblioteca pygame.
 larg_monitor, alt_monitor = pg.display.get_desktop_sizes()[0]
 escala_inicial = max(1, min(int(larg_monitor * 0.9) //
                      LARGURA, int(alt_monitor * 0.85) // ALTURA))
-tamanho_janela = (LARGURA * escala_inicial, ALTURA * escala_inicial)
-janela = pg.display.set_mode(tamanho_janela, pg.RESIZABLE)
-canvas = pg.Surface((LARGURA, ALTURA))  # jogo vai rolar visualmente aqui
-tela_cheia = False
+tamanho_janela = (LARGURA * escala_inicial, ALTURA * escala_inicial)  # usado no modo janela (F11)
+
+
+# tela cheia (padrão) ou janela redimensionável. F11 alterna entre as duas.
+def abrir_janela(cheia):
+    if cheia:
+        return pg.display.set_mode((0, 0), pg.FULLSCREEN)
+    return pg.display.set_mode(tamanho_janela, pg.RESIZABLE)
+
+
+tela_cheia = True
+janela = abrir_janela(tela_cheia)
+canvas = pg.Surface((LARGURA, ALTURA))  # jogo vai rolar visualmente aqui (480 x 270)
+_quadros_escala = {}  # superfícies reaproveitadas na ampliação (uma por tamanho)
+
+
+# amplia o canvas lógico para ocupar o máximo da janela sem distorcer (16:9).
+# primeiro amplia por um número inteiro (pixels nítidos) e só o resto é
+# suavizado; o que sobrar vira barra preta, centralizando a imagem.
+# é a mesma apresentação para menu, jogo e pausa.
+def apresentar(janela, canvas):
+    jw, jh = janela.get_size()
+    esc = min(jw / LARGURA, jh / ALTURA)
+    w, h = max(1, round(LARGURA * esc)), max(1, round(ALTURA * esc))
+    inteira = max(1, int(esc))
+    tam_inteiro = (LARGURA * inteira, ALTURA * inteira)
+    if tam_inteiro not in _quadros_escala:
+        _quadros_escala[tam_inteiro] = pg.Surface(tam_inteiro, 0, canvas)
+    imagem = pg.transform.scale(canvas, tam_inteiro, _quadros_escala[tam_inteiro])
+    if (w, h) != tam_inteiro:
+        if (w, h) not in _quadros_escala:
+            _quadros_escala[w, h] = pg.Surface((w, h), 0, canvas)
+        imagem = pg.transform.smoothscale(imagem, (w, h), _quadros_escala[w, h])
+    janela.fill((0, 0, 0))  # barras pretas só no espaço que sobrar
+    janela.blit(imagem, ((jw - w) // 2, (jh - h) // 2))
+
 relogio = pg.time.Clock()  # relogio pra contar o tempo
 pausado = False  # utilizado para freezar o jogo quando for minizado, pra n ficar rodando em segunda instância
 
@@ -92,6 +130,18 @@ lista_curas = [
 curas_por_sala = {nome: [] for nome in salas}
 curas_por_sala["inicial"] = lista_curas
 
+# itens de habilidade: cada um existe uma vez por partida (ao pegar, sai da lista;
+# reabrir o jogo cria tudo de novo). A habilidade fica no player.
+itens_por_sala = {nome: [] for nome in salas}
+# gancho no tampo do pedestal do Relicário
+pedestal = salas["relicario"].tampo
+itens_por_sala["relicario"].append(criar_gancho(pedestal.centerx - 6, pedestal.top - 14))
+# garras no tampo do pedestal do Santuário, no fim do subsolo
+pedestal_garras = salas["santuario"].tampo
+itens_por_sala["santuario"].append(
+    criar_garras(pedestal_garras.centerx - 6, pedestal_garras.top - 14))
+aviso_habilidade = None  # caixa com a instrução depois de pegar um item
+
 # Contador de sucata que o jogador já pegou. Começa em 0.
 # (Por enquanto coloquei aqui no main.py pra não mexer no player.py no momento.)
 sucata_total = 0
@@ -147,10 +197,7 @@ while True:
             pausado = False
         if evento.type == pg.KEYDOWN and evento.key == pg.K_F11:
             tela_cheia = not tela_cheia
-            if tela_cheia:
-                janela = pg.display.set_mode((0, 0), pg.FULLSCREEN)
-            else:
-                janela = pg.display.set_mode(tamanho_janela, pg.RESIZABLE)
+            janela = abrir_janela(tela_cheia)
 
         if estado == "menu":
             acao = menu.processar_evento(evento)
@@ -183,7 +230,8 @@ while True:
     if not pausado and estado == "jogando":
         limite_esq, limite_dir = levels.limites_x()
         solidos, plataformas = mapa.colisoes(sala_atual)
-        player.update(dt, solidos, plataformas, limite_esq, limite_dir)
+        player.update(dt, solidos, plataformas, limite_esq, limite_dir,
+                      levels.pontos_ancoragem(), mapa.agarres(sala_atual))
 
         # faixa de dano da barra de vida
         hud.update(dt, player.vida)
@@ -195,6 +243,8 @@ while True:
             sala_atual = levels.saidas[lado]
             levels = salas[sala_atual]
             lista_textos.clear()
+            player.soltar_gancho()  # a corda não atravessa para outra sala
+            player.e_usado = True
             if lado in ("cima", "baixo"):
                 player.transladar(*mapa.deslocamento(anterior, sala_atual))
             else:
@@ -260,6 +310,23 @@ while True:
         lista_curas = nova_lista_curas
         curas_por_sala[sala_atual] = lista_curas
 
+        # --- COLETA DOS ITENS DE HABILIDADE (gancho e garras) ---
+        for item in itens_por_sala[sala_atual]:
+            item.update(dt)
+            if player.vivo and player.rect.colliderect(item.rect):
+                item.coletar()
+                if item.habilidade == "gancho":
+                    player.tem_gancho = True
+                else:
+                    player.tem_garras = True
+                # confirmação + instrução numa caixa fixa (sem texto flutuante repetido)
+                aviso_habilidade = AvisoHabilidade(hud.fonte, item.mensagem, item.dica, item.cor)
+        itens_por_sala[sala_atual] = [i for i in itens_por_sala[sala_atual] if not i.coletado]
+        if aviso_habilidade is not None:
+            aviso_habilidade.update(dt)
+            if aviso_habilidade.acabou:
+                aviso_habilidade = None
+
         # --- TEXTOS FLUTUANTES ---
         for texto in lista_textos:
             texto.update(dt)
@@ -291,6 +358,8 @@ while True:
                     sucata.draw(mundo)
                 for cura in curas_por_sala[nome]:
                     cura.draw(mundo)
+                for item in itens_por_sala[nome]:
+                    item.draw(mundo)
                 canvas.blit(mundo, (limites.x - camera.x, limites.y - camera.y))
         ox, oy = mapa.origens[sala_atual]
         deslocamento = (ox - camera.x, oy - camera.y)
@@ -306,12 +375,9 @@ while True:
         if player.voando:
             aviso = hud.fonte.render("VOO (0)", False, COR_VOO)
             canvas.blit(aviso, (6, ALTURA - 6 - aviso.get_height()))
+        if aviso_habilidade is not None:
+            aviso_habilidade.draw(canvas)
     elif estado == "pausa":
         menu_pausa.draw(canvas)
-    jw, jh = janela.get_size()
-    esc = max(1, min(jw // LARGURA, jh // ALTURA))
-    w, h = LARGURA * esc, ALTURA * esc
-    janela.fill((0, 0, 0))   # faixas pretas se sobrar espaço
-    janela.blit(pg.transform.scale(canvas, (w, h)),
-                ((jw - w) // 2, (jh - h) // 2))
+    apresentar(janela, canvas)
     pg.display.flip()
