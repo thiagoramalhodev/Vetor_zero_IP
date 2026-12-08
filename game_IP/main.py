@@ -7,7 +7,7 @@ customizado/feito nas outras será organizado e executado.
 # IMPORTS DE OUTRAS PASTAS OU DE BIBLIOTECAS PYTHON.
 import pygame as pg
 import sys
-from settings import LARGURA, ALTURA, FPS, COR_FUNDO, MODO_DEV, COR_VOO
+from settings import (LARGURA, ALTURA, FPS, COR_FUNDO, MODO_DEV, COR_VOO, ARMADURA_DURABILIDADE, COR_ARMADURA, MSG_ARMADURA_QUEBROU)
 from player import Player
 from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerdaCima,
                     SalaEsquerdaBaixo, SalaDireitaCima, SalaDireitaBaixo, Galeria, Terracos,
@@ -15,7 +15,7 @@ from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerda
                     salas_subsolo, CorredorGancho, Recanto, Poco, Arena)
 from mapa import Mapa, OPOSTO
 from menu import MenuPrincipal
-from colecionaveis import Sucata, Cura
+from colecionaveis import Sucata, Cura, Armadura
 from hud import HUD, TextoFlutuante
 from minimapa import Minimapa
 # ===================================================
@@ -71,26 +71,27 @@ menu = MenuPrincipal("Vetor Zero", ["Jogar", "Sair"])  # cria o menu
 menu_pausa = MenuPrincipal("PAUSA", ["Continuar Jogando", "Sair"])
 estado = "menu"  # começa no menu
 
-# Lista com todas as sucatas que existem na fase agora.
-# Cada Sucata(x, y) é um objeto novo, com seu próprio rect.
-lista_sucatas = [
-    Sucata(80, 180),    # em cima da plataforma 1
-    Sucata(180, 130),   # em cima da plataforma 2
-    Sucata(280, 80),    # em cima da plataforma 3 (a mais alta)
-    Sucata(390, 145),   # em cima da plataforma 5
-    Sucata(300, 238),   # no chão
-]
-# sucatas de cada sala (por enquanto só a sala central tem sucata)
+# itens de teste na tela inicial (antecâmara), tudo no chão perto de onde o player nasce.
+# depois a gente espalha cada um pelas salas certas
+# Sucata (moeda de troca)
 sucatas_por_sala = {nome: [] for nome in salas}
-sucatas_por_sala["inicial"] = lista_sucatas
+sucatas_por_sala["antecamara"] = [
+    Sucata(210, 242),
+    Sucata(230, 242),  # coladinha na outra, pra testar os textos empilhando
+    Sucata(260, 242),
+]
 lista_sucatas = sucatas_por_sala[sala_atual]
 
-# curas da fase, mesma ideia das sucatas (uma lista por sala)
-lista_curas = [
-    Cura(440, 242),  # fica no chão, perto da borda direita da sala inicial
-]
+# cura (só é pega quando a vida não está cheia)
 curas_por_sala = {nome: [] for nome in salas}
-curas_por_sala["inicial"] = lista_curas
+curas_por_sala["antecamara"] = [Cura(160, 242)]
+lista_curas = curas_por_sala[sala_atual]
+
+# armadura (só é pega quando o player está sem armadura).
+# ela é mais alta (14 px), então o y sobe pra ela ficar em cima do chão (250)
+armaduras_por_sala = {nome: [] for nome in salas}
+armaduras_por_sala["antecamara"] = [Armadura(110, 236)]
+lista_armaduras = armaduras_por_sala[sala_atual]
 
 # Contador de sucata que o jogador já pegou. Começa em 0.
 # (Por enquanto coloquei aqui no main.py pra não mexer no player.py no momento.)
@@ -189,6 +190,17 @@ while True:
         # faixa de dano da barra de vida
         hud.update(dt, player.vida)
 
+        # TESTE TEMPORÁRIO: aperta K pra tomar dano (apagar depois)
+        if pg.key.get_pressed()[pg.K_k]:
+            player.receber_dano(10)
+
+        # quando a armadura quebra, o player avisa e a gente mostra o texto em cima dele
+        if player.armadura_quebrou:
+            player.armadura_quebrou = False
+            lista_textos.append(TextoFlutuante(
+                player.rect.centerx, player.rect.top - 8,
+                MSG_ARMADURA_QUEBROU, COR_ARMADURA, hud.fonte, levels.largura))
+            
         # --- TRANSIÇÃO ENTRE SALAS ---
         lado = levels.saida_cruzada(player.rect)
         if lado is not None:
@@ -261,6 +273,26 @@ while True:
         lista_curas = nova_lista_curas
         curas_por_sala[sala_atual] = lista_curas
 
+        lista_armaduras = armaduras_por_sala[sala_atual]
+        # --- COLETA DE ARMADURA ---
+        for armadura in lista_armaduras:
+            # só pega quando encostar, com o player vivo e sem a durabilidade cheia.
+            # se já tá com armadura o item fica lá esperando
+            if (player.rect.colliderect(armadura.rect) and player.vivo
+                    and player.armadura < armadura.valor):
+                armadura.coletar()
+                player.equipar_armadura(armadura.valor)
+                criar_texto_flutuante(
+                    lista_textos, armadura, hud.fonte, levels.largura)
+
+        # lista nova só com as armaduras que não foram pegas
+        nova_lista_armaduras = []
+        for armadura in lista_armaduras:
+            if not armadura.coletado:
+                nova_lista_armaduras.append(armadura)
+        lista_armaduras = nova_lista_armaduras
+        armaduras_por_sala[sala_atual] = lista_armaduras
+
         # --- TEXTOS FLUTUANTES ---
         for texto in lista_textos:
             texto.update(dt)
@@ -292,6 +324,8 @@ while True:
                     sucata.draw(mundo)
                 for cura in curas_por_sala[nome]:
                     cura.draw(mundo)
+                for armadura in armaduras_por_sala[nome]:
+                    armadura.draw(mundo)
                 canvas.blit(mundo, (limites.x - camera.x, limites.y - camera.y))
         ox, oy = mapa.origens[sala_atual]
         deslocamento = (ox - camera.x, oy - camera.y)
@@ -299,7 +333,7 @@ while True:
         for texto in lista_textos:
             texto.draw(canvas, deslocamento)
         # HUD direto no canvas = fica fixo na tela, por cima do mundo
-        hud.draw(canvas, sucata_total, player.vida, player.vida_maxima)
+        hud.draw(canvas, sucata_total, player.vida, player.vida_maxima, player.armadura, ARMADURA_DURABILIDADE)
         # minimapa no canto superior direito; segurando Tab ele expande.
         # só muda o desenho: o jogo continua rodando e respondendo aos controles.
         mapa_expandido = pg.key.get_pressed()[pg.K_TAB]
