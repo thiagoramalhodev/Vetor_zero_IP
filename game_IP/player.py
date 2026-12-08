@@ -1,5 +1,5 @@
 from pathlib import Path
-
+import random
 import pygame as pg
 
 from animacao import load_strip, Animation
@@ -15,7 +15,7 @@ from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, VEL_MAX_QUEDA,
                       TAM_TIRO, DANO_TIRO, SOBRECARGA_TIRO, COR_TIRO, COR_TIRO_NUCLEO, TEMPO_IMPACTO,
                       ALCANCE_AUTOMIRA, ANGULO_AUTOMIRA, COR_ALVO_MIRA, ARMADURA_DURABILIDADE, COR_ARMADURA, COR_ARMADURA_BORDA,
                       ALPHA_ARMADURA, PROP_ARMADURA_TOPO, PROP_ARMADURA_ALTURA,
-                      PROP_ARMADURA_LARGURA)
+                      PROP_ARMADURA_LARGURA, CHANCE_CRITICO, MULT_CRITICO)
 
 # (adicionado por everton para desenhar o player)
 PASTA_PLAYER = Path(__file__).parent / "assets" / "player"
@@ -75,7 +75,9 @@ class ProjetilPlayer:
         # acertou um inimigo
         for inimigo in inimigos:
             if inimigo.vivo and self.rect.colliderect(inimigo.rect):
-                inimigo.receber_dano(DANO_TIRO)
+                critico = random.random() < CHANCE_CRITICO
+                dano = DANO_TIRO * MULT_CRITICO if critico else DANO_TIRO
+                inimigo.receber_dano(dano, critico)
                 # descarga EMP: só funciona se o inimigo já tiver a barra de sobrecarga implementada
                 if hasattr(inimigo, "receber_sobrecarga"):
                     inimigo.receber_sobrecarga(SOBRECARGA_TIRO)
