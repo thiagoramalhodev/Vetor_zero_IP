@@ -94,6 +94,22 @@ COR_CURA = (90, 230, 140)  # cor verde do item de cura
 VALOR_CURA = 25            # quanto de vida o item recupera (provisório)
 MSG_CURA = "Recuperou vida" # mensagem que aparece ao coletar o item de cura
 
+# Armadura (protege a vida: um golpe quebra a armadura e e não perde vida)
+COR_ARMADURA = (60, 140, 255)   # cor azul, igual à barra de armadura do HUD
+ARMADURA_DURABILIDADE = 1       # define quantos golpes a armadura aguenta (provisório)
+MSG_ARMADURA = "Armadura equipada"
+MSG_ARMADURA_QUEBROU = "Armadura quebrou"
+# item da armadura no chão (é uma peça, então é maior que os outros colecionáveis)
+LARGURA_ITEM_ARMADURA = 12
+ALTURA_ITEM_ARMADURA = 14
+# armadura equipada no corpo do player. as medidas são proporções do rect do player
+# (20x35), ajustadas pro tronco do sprite: do lenço até o cinto
+COR_ARMADURA_BORDA = (190, 225, 255)  # contorno clarinho da placa
+ALPHA_ARMADURA = 170                  # 0 = invisível, 255 = tampa o sprite todo
+PROP_ARMADURA_TOPO = 0.10             # onde a placa começa (10% da altura, a partir do topo)
+PROP_ARMADURA_ALTURA = 0.45           # quanto do corpo ela cobre (45% da altura)
+PROP_ARMADURA_LARGURA = 0.60          # largura da placa (60% da largura do corpo)
+
 # texto flutuante (aparece ao coletar um item)
 TEMPO_TEXTO = 2 # quanto tempo o texto fica na tela
 VEL_TEXTO = 30 # quão rápido ele sobe

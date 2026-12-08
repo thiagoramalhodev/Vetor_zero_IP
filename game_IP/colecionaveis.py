@@ -1,13 +1,12 @@
 import pygame as pg
-from settings import (TAM_COLETAVEL, COR_SUCATA, VALOR_SUCATA, MSG_SUCATA, COR_CURA, VALOR_CURA, MSG_CURA)
+from settings import (TAM_COLETAVEL, COR_SUCATA, VALOR_SUCATA, MSG_SUCATA, COR_CURA, VALOR_CURA, MSG_CURA, COR_ARMADURA, ARMADURA_DURABILIDADE, MSG_ARMADURA, LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA)
 
-# Classe BASE: tudo que é colecionável tem em comum:
-# um retângulo (posição + tamanho), uma cor e se já foi pego
-
+# Classe BASE: tudo o que é colecionável tem em comum:
+# um retângulo (posição + tamanho), uma cor, um texto flutuante e se já foi pego
 
 class Colecionavel:
 
-    def __init__(self, x, y, cor, mensagem):
+    def __init__(self, x, y, cor, mensagem, largura=TAM_COLETAVEL, altura=TAM_COLETAVEL):
 
         # Retângulo do item: guarda POSIÇÃO (x, y) e TAMANHO (largura, altura).
         # Usado pra desenhar o item e pra detectar se o player encostou nele.
@@ -42,3 +41,12 @@ class Cura(Colecionavel):
     def __init__(self, x, y):
         super().__init__(x, y, COR_CURA, f"+{VALOR_CURA} {MSG_CURA}")
         self.valor = VALOR_CURA
+
+# Armadura também herda de Colecionavel, igual a Sucata e Cura.
+# o valor dela é a durabilidade: quantos golpes ela aguenta antes de quebrar
+# Ela é maior do que os outros colecionáveis
+class Armadura(Colecionavel):
+
+    def __init__(self, x, y):
+        super().__init__(x, y, COR_ARMADURA, MSG_ARMADURA, LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA)
+        self.valor = ARMADURA_DURABILIDADE
