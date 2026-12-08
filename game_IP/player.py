@@ -13,7 +13,9 @@ from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, VEL_MAX_QUEDA,
                       TEMPO_SEM_AGARRE,
                       MUNICAO_MAX, CADENCIA_TIRO, TEMPO_RECARGA, VEL_TIRO, TEMPO_VIDA_TIRO,
                       TAM_TIRO, DANO_TIRO, SOBRECARGA_TIRO, COR_TIRO, COR_TIRO_NUCLEO, TEMPO_IMPACTO,
-                      ALCANCE_AUTOMIRA, ANGULO_AUTOMIRA, COR_ALVO_MIRA)
+                      ALCANCE_AUTOMIRA, ANGULO_AUTOMIRA, COR_ALVO_MIRA, ARMADURA_DURABILIDADE, COR_ARMADURA, COR_ARMADURA_BORDA,
+                      ALPHA_ARMADURA, PROP_ARMADURA_TOPO, PROP_ARMADURA_ALTURA,
+                      PROP_ARMADURA_LARGURA)
 
 # (adicionado por everton para desenhar o player)
 PASTA_PLAYER = Path(__file__).parent / "assets" / "player"
@@ -123,6 +125,9 @@ class Player:
         self.pulando = False
         self.vida_maxima = VIDA_MAXIMA
         self.vida = VIDA_MAXIMA
+        self.armadura = 0  # durabilidade da armadura: quantos golpes ela ainda aguenta
+        self.armadura_quebrou = False  # vira True quando a armadura acaba, o main mostra o texto
+        self.img_armadura = self._criar_img_armadura()  # placa que aparece no corpo com armadura
         self.vivo = True
         self.tempo_invencivel = 0
         self.tempo_buffer_pulo = 0
@@ -750,23 +755,48 @@ class Player:
         return self.dashando and (TEMPO_DASH - self.tempo_dash) < TEMPO_INVENCIVEL_DASH
 
     # no receber dano ele retorná True se houver dano.
+    # se tiver armadura, ela absorve o golpe: não desconta nada na vida,
+    # gasta 1 de durabilidade e o player fica invencível por um tempo
     def receber_dano(self, qtd=10):  # qtd se refere a quantidade de dano
         if not self.vivo or self.invencivel:
             return False
+        if self.armadura > 0:
+            self.armadura -= 1
+            if self.armadura == 0:
+                self.armadura_quebrou = True
+            self.tempo_invencivel = TEMPO_INVENCIVEL_DANO
+            return True
         self.vida = max(0, self.vida - qtd)
         if self.vida == 0:
             self.vivo = False
         else:
             self.tempo_invencivel = TEMPO_INVENCIVEL_DANO
         return True
+    
     # logica de cura do player
-
     def curar(self, qtd):  # qtd se refere a quantidade de cura
         if self.vivo:
             self.vida = min(self.vida_maxima, self.vida + qtd)
 
+    # equipa a armadura (mesma ideia do curar), sem passar da durabilidade máxima
+    def equipar_armadura(self, qtd):
+        if self.vivo:
+            self.armadura = min(ARMADURA_DURABILIDADE, self.armadura + qtd)
+
+    # monta a imagem da placa UMA vez só (o corpo tem tamanho fixo, então não precisa
+    # refazer todo frame). largura e altura são proporções do rect do player,
+    # então a placa acompanha o corpo. SRCALPHA = a imagem aceita transparência
+    def _criar_img_armadura(self):
+        largura = round(self.rect.width * PROP_ARMADURA_LARGURA)
+        altura = round(self.rect.height * PROP_ARMADURA_ALTURA)
+        img = pg.Surface((largura, altura), pg.SRCALPHA)
+        img.fill((*COR_ARMADURA, ALPHA_ARMADURA))
+        pg.draw.rect(img, COR_ARMADURA_BORDA, img.get_rect(), 1)  # contorno
+        return img
+
     def reviver(self):
         self.vida = self.vida_maxima
+        self.armadura = 0  # morrer faz perder a armadura
         self.vivo = True
         self.tempo_invencivel = 0
         self.respawn()
@@ -865,6 +895,11 @@ class Player:
         x = rect_tela.centerx - img.get_width() // 2
         y = rect_tela.bottom - self.pe_y
         tela.blit(img, (x, y))
+        # armadura equipada: placa por cima do tronco, centralizada no corpo
+        if self.armadura > 0:
+            x_placa = rect_tela.centerx - self.img_armadura.get_width() // 2
+            y_placa = rect_tela.top + round(rect_tela.height * PROP_ARMADURA_TOPO)
+            tela.blit(self.img_armadura, (x_placa, y_placa))
         if MOSTRAR_HITBOX:
             cor = COR_PLAYER_DASH if self.dashando else COR_PLAYER
             pg.draw.rect(tela, cor, rect_tela, 1)
