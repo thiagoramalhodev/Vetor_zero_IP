@@ -1,10 +1,14 @@
-import pygame as pg
-from animacao import load_strip, Animation
-from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, ALTURA, VEL_MAX_QUEDA,
-                      TEMPO_DESCER, VEL_DESCER, COR_PLAYER_DASH, VEL_DASH, DASH_COOLDOWN,
-                      TEMPO_DASH, TEMPO_COYOTE, PULOS_NO_AR, VEL_PULO_DUPLO, TEMPO_INVENCIVEL_DASH, TEMPO_DASH, TEMPO_COYOTE, PULOS_NO_AR, VEL_PULO_DUPLO, TEMPO_INVENCIVEL_DASH,
-                      VEL_CORTE_PULO, VIDA_MAXIMA, TEMPO_INVENCIVEL_DANO, TEMPO_BUFFER_PULO)
 from pathlib import Path
+
+import pygame as pg
+
+from animacao import load_strip, Animation
+from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, VEL_MAX_QUEDA,
+                      TEMPO_DESCER, VEL_DESCER, COR_PLAYER_DASH, VEL_DASH, DASH_COOLDOWN,
+                      TEMPO_DASH, TEMPO_COYOTE, PULOS_NO_AR, VEL_PULO_DUPLO, TEMPO_INVENCIVEL_DASH,
+                      VEL_CORTE_PULO, VIDA_MAXIMA, TEMPO_INVENCIVEL_DANO, TEMPO_BUFFER_PULO,
+                      VEL_VOO)
+
 # (adicionado por everton para desenhar o player)
 PASTA_PLAYER = Path(__file__).parent / "assets" / "player"
 # None = tamanho original; se ficar grande demais, coloque um número, ex.: 48
@@ -21,7 +25,6 @@ ANIMACOES = {
     "dash":   ("dash.png",        4, 16, False),
     "shoot":  ("shoot.png",       4, 14, False),
 }
-
 
 class Player:
     def __init__(self, x, y):
@@ -56,6 +59,8 @@ class Player:
         self.vivo = True
         self.tempo_invencivel = 0
         self.tempo_buffer_pulo = 0
+        self.respawn_pendente = False  # o main.py faz o respawn (e troca de sala, se precisar)
+        self.voando = False  # voo de desenvolvimento (tecla 0, só com --dev)
 
         # animação de corrida (8 frames, vinda do PixelLab) (adicionado por everton para desenhar o player)
         # carrega as animações que existirem na pasta (as que faltam são ignoradas) (adcionado por everton)
@@ -74,14 +79,12 @@ class Player:
         self.pulou_duplo = False         # para escolher a animação de pulo duplo
         self.tempo_tiro = 0              # tempo restante da animação de tiro
         # linha dos pés dentro da imagem (usa a corrida como referência)
-        self.pe_y = max(f.get_bounding_rect(
-        ).bottom for f in self.anims["run"].frames)
+        self.pe_y = max(f.get_bounding_rect().bottom for f in self.anims["run"].frames)
 
     # limite_esq/limite_dir: até onde o player pode andar na horizontal.
     # por padrão é a tela, mas a sala atual pode passar a sua própria largura.
-    # altura_mapa: altura da sala, usada para saber quando o player caiu para fora dela.
-
-    def update(self, dt, solidos, plataformas, limite_esq=0, limite_dir=LARGURA, altura_mapa=ALTURA):
+    # a queda para fora da sala é tratada no main.py, que sabe voltar para a sala do spawn.
+    def update(self, dt, solidos, plataformas, limite_esq=0, limite_dir=LARGURA):
         if not self.vivo:  # morre cabou ne papi
             return
         # teclas
@@ -100,6 +103,19 @@ class Player:
         self.pulo_antes = espaco
         self.w_antes = w
         self.dash_antes = shift
+
+        if self.voando:
+            # voo de desenvolvimento: sem gravidade; setas/WASD movem nos dois eixos.
+            # as colisões com sólidos continuam; plataformas são atravessadas.
+            cima = w or teclas[pg.K_UP] or espaco
+            self.vel.x = (direita - esquerda) * VEL_VOO
+            self.vel.y = (baixo - cima) * VEL_VOO
+            if direita != esquerda:
+                self.direcao = 1 if direita else -1
+            self._mover(dt, solidos, (), limite_esq, limite_dir)
+            self.no_chao = self.na_plataforma = False
+            self.atualizar_animacao(dt)
+            return
 
         descer = baixo and espaco_apertou
         pulo = (espaco_apertou and not baixo) or w_apertou
@@ -121,7 +137,6 @@ class Player:
             self.tempo_coyote = TEMPO_COYOTE
             self.pulos_no_ar = PULOS_NO_AR  # ao tocar o chão, os pulos extras voltam
             self.pulou_duplo = False  # (adicionado por everton)
-            self.pulos_no_ar = PULOS_NO_AR
         else:
             self.tempo_coyote = max(0, self.tempo_coyote - dt)
 
@@ -186,11 +201,22 @@ class Player:
         # limite de velocidade na queda do player
         self.vel.y = min(self.vel.y, VEL_MAX_QUEDA)
 
-        # toda ideia de mudança de posição partem de uma mesma premissa:
-        # primeiro a velocidade altera conforme aperto da tecla de movimento.
-        # segundo a posição é incrementada pela velocidade "60 vezes por segundo"
-        # terceiro a posição é arredondada e atualiza a coordenada do retângulo na tela "60 vezes por segundo"
+        self._mover(dt, solidos, plataformas, limite_esq, limite_dir)
 
+        apoio = self._apoio(solidos, plataformas)
+        self.no_chao = apoio is not None and self.vel.y >= 0
+        self.na_plataforma = (apoio == "plataforma")
+
+        if self.no_chao:
+            self.vel.y = 0
+            self.pos.y = self.rect.y
+        self.atualizar_animacao(dt)
+
+    # toda ideia de mudança de posição partem de uma mesma premissa:
+    # primeiro a velocidade altera conforme aperto da tecla de movimento.
+    # segundo a posição é incrementada pela velocidade "60 vezes por segundo"
+    # terceiro a posição é arredondada e atualiza a coordenada do retângulo na tela "60 vezes por segundo"
+    def _mover(self, dt, solidos, plataformas, limite_esq, limite_dir):
         # movimento na coordenada x, e colisões em sólidos no eixo x
         self.pos.x += self.vel.x * dt
         # evita que o retangulo saia do escopo da tela.
@@ -227,20 +253,6 @@ class Player:
                 self.rect.bottom = p.top
                 self.vel.y = 0
                 self.pos.y = self.rect.y
-
-        apoio = self._apoio(solidos, plataformas)
-        self.no_chao = apoio is not None and self.vel.y >= 0
-        self.na_plataforma = (apoio == "plataforma")
-
-        if self.rect.top > altura_mapa + 200:
-            self.respawn()
-
-        if self.no_chao:
-            self.vel.y = 0
-            self.pos.y = self.rect.y
-        # (adicionado por everton para desenhar o player)
-            self.atualizar_animacao(dt)
-    # (adicionado por everton para desenhar o player animação )
 
     def atirar(self):
         # chame este método quando o jogador atirar (o tiro em si é feito em outro lugar)
@@ -323,7 +335,19 @@ class Player:
         self.tempo_invencivel = 0
         self.respawn()
 
+    # liga/desliga o voo. Ao desligar, zera a velocidade e volta à física normal.
+    def alternar_voo(self):
+        self.voando = not self.voando
+        self.vel.update(0, 0)
+        self.tempo_descer = 0
+        self.no_chao = self.na_plataforma = False
+        self.dashando = False
+        self.tempo_dash = 0
+        self.pulando = False
+        self.tempo_buffer_pulo = 0
+
     def respawn(self):
+        self.respawn_pendente = False
         self.pos.update(self.spawn)
         self.rect.topleft = (round(self.pos.x), round(self.pos.y))
         self.vel.update(0, 0)
@@ -335,18 +359,26 @@ class Player:
         self.pulos_no_ar = PULOS_NO_AR
         self.pulando = False
         self.tempo_buffer_pulo = 0
+        self.no_chao = False
+        self.na_plataforma = False
 
-    # desenha os elementos postos no player e seus atributos na tela (adicionado por everton para desenhar o player)
-    def draw(self, tela):
+    def transladar(self, dx, dy):
+        self.pos += (dx, dy)
+        self.rect.move_ip(dx, dy)
+
+    # desenha os elementos postos no player e seus atributos na tela.
+    # deslocamento: onde a sala atual começa no canvas (vem da câmera).
+    def draw(self, tela, deslocamento=(0, 0)):
         # pisca enquanto está invencível depois de levar dano (vem da main)
         if self.tempo_invencivel > 0 and int(self.tempo_invencivel * 10) % 2 == 0:
             return
         img = self.anims[self.anim_nome].imagem
         if self.direcao == -1:
             img = pg.transform.flip(img, True, False)
-        x = self.rect.centerx - img.get_width() // 2
-        y = self.rect.bottom - self.pe_y
+        rect_tela = self.rect.move(deslocamento)
+        x = rect_tela.centerx - img.get_width() // 2
+        y = rect_tela.bottom - self.pe_y
         tela.blit(img, (x, y))
         if MOSTRAR_HITBOX:
             cor = COR_PLAYER_DASH if self.dashando else COR_PLAYER
-            pg.draw.rect(tela, cor, self.rect, 1)
+            pg.draw.rect(tela, cor, rect_tela, 1)
