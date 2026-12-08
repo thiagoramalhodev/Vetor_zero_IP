@@ -274,6 +274,9 @@ while True:
             if not inimigo.vivo:
                 # remove inimigo morto da lista de inimigos
                 levels.inimigos.remove(inimigo)
+        for proj in levels.projeteis_inimigos:
+            proj.update(dt, levels.solidos, player, levels.largura, levels.altura)
+        levels.projeteis_inimigos[:] = [p for p in levels.projeteis_inimigos if p.ativo]
 
         if player.respawn_pendente or player.rect.top > levels.altura + 200:
             if sala_atual != sala_spawn:
