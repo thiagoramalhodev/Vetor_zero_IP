@@ -2,7 +2,7 @@ import pygame as pg
 from settings import (LARGURA, ALTURA, COR_CHAO, COR_PLATAFORMA,
                       LARGURA_SALA_LATERAL, MARGEM_ENTRADA, ALTURA_CHAO,
                       ESPESSURA_PAREDE, ALTURA_PORTA, COR_ANCORAGEM, COR_AGARRE)
-from inimigos import Patrulheiro, Atirador
+from inimigos import Patrulheiro, Atirador, Bombardeiro
 
 P = ESPESSURA_PAREDE  # apelido curto, usado muito nos layouts abaixo
 ABERTURA_TORRE_CENTRAL = (LARGURA // 2 - 48, LARGURA // 2 + 48)
@@ -124,11 +124,11 @@ class Level1(Sala):
                 pg.Rect(250, 100, 75, 8),
                 pg.Rect(223, 52, 47, 8),  # apoio de salto sob a abertura
             ],
-            inimigos=[  # inimigos em cima das plataformas
+            inimigos=[
                 Patrulheiro(195, 170),
-                Patrulheiro(275, 70),
                 Patrulheiro(300, 220),
-            ],
+                Bombardeiro(380, 60),
+                ],
             saidas={"esquerda": "esquerda", "direita": "direita", "cima": "torre_central"},
         )
 
@@ -196,10 +196,11 @@ class SalaEsquerda(Sala):
                 pg.Rect(190, 72, 185, 8),
                 pg.Rect(227, 24, 16, 8),  # deixa espaço para sair pelas bordas
             ],
-            inimigos=[  # longe das entradas e fora da torre
-                Patrulheiro(1050, chao - 30),  # no chão, entre o buraco e o obstáculo
-                Patrulheiro(1320, chao - 30),
-                Atirador(1120, 370),  # cai até o chão, entre o buraco e o obstáculo
+            inimigos=[
+                Patrulheiro(420, chao - 30),
+                Bombardeiro(700, 330),
+                Patrulheiro(1050, chao - 30),
+                Atirador(1210, chao - 60, alcance=220),  # em cima do obstáculo baixo
             ],
             saidas={"esquerda": "antecamara", "direita": "inicial", "cima": "esquerda_cima",
                     "baixo": "esquerda_baixo"},
@@ -225,7 +226,9 @@ class SalaEsquerdaCima(Sala):
             ],
             plataformas=[],
             inimigos=[
-                Atirador(650, 130, alcance=260)
+                Patrulheiro(450, chao - 30),
+                Atirador(650, 130, alcance=260),
+                Bombardeiro(820, 100),
             ],
             saidas={"baixo": "esquerda", "direita": "posto", "esquerda": "corredor_oeste"},
         )
@@ -270,7 +273,7 @@ class Mirante(Sala):
                 pg.Rect(largura - P, 0, P, chao - ALTURA_PORTA),
             ],
             plataformas=[pg.Rect(100, 208, 150, 8), pg.Rect(235, 162, 105, 8)],
-            inimigos=[], saidas={"baixo": "posto", "direita": "passarela"},
+            inimigos=[Patrulheiro(130, 178), Bombardeiro(300, 110)], saidas={"baixo": "posto", "direita": "passarela"},
         )
 
 
@@ -298,7 +301,12 @@ class Passarela(Sala):
                 pg.Rect(660, 54, 120, 8),
                 pg.Rect(702, 24, 28, 8),
             ],
-            inimigos=[], saidas={"esquerda": "mirante", "cima": "relicario"},
+            inimigos=[
+                Patrulheiro(220, chao - 30),
+                Atirador(420, chao - 30),
+                Bombardeiro(540, 90),
+                ], 
+            saidas={"esquerda": "mirante", "cima": "relicario"},
         )
 
 
@@ -359,7 +367,7 @@ class SalaEsquerdaBaixo(Sala):
                 pg.Rect(190, 72, 115, 8),
                 pg.Rect(222, 24, 16, 8),
             ],
-            inimigos=[],
+            inimigos=[Patrulheiro(150, chao - 30), Bombardeiro(380, 330)],
             saidas={"cima": "esquerda", "direita": "mercador"},
         )
 
@@ -419,10 +427,11 @@ class SalaDireita(Sala):
                 pg.Rect(1150, 67, 150, 8),
                 pg.Rect(1262, 24, 16, 8),
             ],
-            inimigos=[  # longe das entradas e da subida
-                Patrulheiro(600, chao - 30),  # no chão, entre o buraco e o pilar
-                Patrulheiro(1100, chao - 30),  # no chão, entre o pilar e a parede
-                Atirador(1060, 171, cadencia=1.5),
+            inimigos=[
+                Patrulheiro(620, chao - 30),
+                Atirador(1000, chao - 30, cadencia=1.5),
+                Bombardeiro(850, 140),
+                Patrulheiro(1170, 37),  # na plataforma (1150, 67), guardando a subida
             ],
             saidas={"esquerda": "inicial", "direita": "galeria", "cima": "direita_cima",
                     "baixo": "direita_baixo"},
@@ -446,7 +455,7 @@ class SalaDireitaCima(Sala):
                 pg.Rect(L - P, 0, P, chao - ALTURA_PORTA),  # porta para o corredor leste
             ],
             plataformas=[],
-            inimigos=[],
+            inimigos=[Patrulheiro(300, chao - 30), Bombardeiro(600, 160)],
             saidas={"baixo": "direita", "direita": "corredor_leste"},
         )
 
@@ -475,7 +484,11 @@ class SalaDireitaBaixo(Sala):
                 pg.Rect(550, 60, 130, 8),
                 pg.Rect(617, 24, 26, 8),
             ],
-            inimigos=[],
+            inimigos=[
+                Atirador(170, chao - 70),  # em cima do bloco, cobre a escadinha
+                Bombardeiro(450, 80),
+                Patrulheiro(820, chao - 30),
+            ],
             saidas={"cima": "direita"},
         )
 
@@ -497,7 +510,14 @@ class Galeria(Sala):
                 pg.Rect(1050, chao - 32, 146, 32),
             ],
             plataformas=[],
-            inimigos=[],
+            inimigos=[
+                Patrulheiro(330, chao - 30),
+                Atirador(640, chao - 56),   # em cima do 1º bloco
+                Bombardeiro(900, 160),
+                Atirador(1110, chao - 62),  # em cima do 2º bloco
+                Patrulheiro(1300, chao - 30),
+                Bombardeiro(1380, 150),
+            ],
             saidas={"esquerda": "direita", "baixo": "terracos"},
         )
 
@@ -531,14 +551,21 @@ class Terracos(Sala):
                 pg.Rect(195, 504, 142, 8),
                 pg.Rect(80, 552, 153, 8),
             ],
-            inimigos=[],
+            inimigos=[
+                Patrulheiro(930, 234),
+                Patrulheiro(760, 330),
+                Bombardeiro(500, 250),
+                Bombardeiro(250, 380),
+                Atirador(650, chao - 30),
+                Patrulheiro(900, chao - 30),
+            ],
             saidas={"cima": "galeria", "baixo": "cisterna"},
         )
 
 
 class SalaSubsolo(Sala):
     def __init__(self, largura, altura, abertura_cima, saidas, degraus,
-                 abertura_baixo=None, estruturas=()):
+                 abertura_baixo=None, estruturas=(), inimigos=()):
         chao = altura - ALTURA_CHAO
         inicio, fim = abertura_cima
         solidos = [
@@ -558,7 +585,7 @@ class SalaSubsolo(Sala):
         super().__init__(
             largura=largura, altura=altura, solidos=solidos + list(estruturas),
             plataformas=[pg.Rect(x, y, comprimento, 8) for x, y, comprimento in degraus],
-            inimigos=[], saidas=saidas,
+            inimigos=list(inimigos), saidas=saidas,
         )
 
 
@@ -573,6 +600,11 @@ class Santuario(SalaSubsolo):
             degraus=[(238, 202, 114), (200, 154, 120), (175, 106, 108),
                      (165, 60, 124), (197, 24, 28)],
             estruturas=(self.tampo, self.coluna, self.base),
+            inimigos=[
+                Patrulheiro(420, 220),
+                Bombardeiro(520, 100),
+                Atirador(900, 220),  # guarda o relicário, atrás dele
+            ],
         )
 
     def draw(self, tela):
@@ -591,6 +623,7 @@ def salas_subsolo():
             degraus=[(410, 202, 120), (370, 154, 130), (340, 106, 122),
                      (322, 60, 130), (352, 24, 28)],
             estruturas=(pg.Rect(580, 224, 155, 26),),
+            inimigos=[Patrulheiro(120, 220), Atirador(640, 194), Bombardeiro(820, 110)],
         ),
         "fenda": SalaSubsolo(
             largura=920, altura=310, abertura_cima=(665, 737),
@@ -599,6 +632,7 @@ def salas_subsolo():
             degraus=[(535, 242, 112), (587, 194, 118), (633, 146, 132),
                      (655, 98, 135), (650, 60, 135), (687, 24, 28)],
             estruturas=(pg.Rect(250, 253, 174, 37), pg.Rect(424, 271, 70, 19)),
+            inimigos=[Patrulheiro(560, 260), Atirador(330, 223), Bombardeiro(300, 110)],
         ),
         "abobada": SalaSubsolo(
             largura=1180, altura=290, abertura_cima=(395, 467),
@@ -607,6 +641,7 @@ def salas_subsolo():
             degraus=[(175, 221, 200), (310, 172, 142), (395, 123, 150),
                      (387, 74, 124), (417, 24, 28)],
             estruturas=(pg.Rect(570, 248, 136, 22), pg.Rect(730, 229, 100, 41)),
+            inimigos=[Patrulheiro(250, 240), Patrulheiro(600, 218), Atirador(770, 199), Bombardeiro(620, 110)],
         ),
         "santuario": Santuario(),
     }
@@ -705,7 +740,7 @@ class Poco(Sala):
                 parede_esq, parede_dir,
                 pg.Rect(0, chao, largura, ALTURA_CHAO),  # chão
             ],
-            plataformas=[], inimigos=[],
+            plataformas=[], inimigos=[Bombardeiro(52, 420)],
             saidas={"esquerda": "corredor_leste", "cima": "arena"},
         )
 
@@ -742,5 +777,13 @@ class Arena(Sala):
                 pg.Rect(90, 380, 110, 8),
                 pg.Rect(760, 380, 110, 8),
             ],
-            inimigos=[], saidas={"baixo": "poco"},
+           inimigos=[
+                Atirador(P + 20, chao - 70, alcance=300),
+                Atirador(largura - P - 40, chao - 70, alcance=300),
+                Patrulheiro(250, chao - 30),
+                Patrulheiro(700, chao - 30),
+                Bombardeiro(300, 250),
+                Bombardeiro(650, 250),
+            ],
+            saidas={"baixo": "poco"},
         )

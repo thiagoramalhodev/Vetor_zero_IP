@@ -1,7 +1,13 @@
 import pygame as pg
 import player
-from settings import(GRAVIDADE, LARGURA, ALTURA, VEL_MAX_QUEDA, COR_INIMIGO, VEL_INIMIGO, COR_ATIRADOR, COR_PROJETIL_INIMIGO, VEL_PROJETIL_INIMIGO)
-
+from settings import (GRAVIDADE, LARGURA, ALTURA, VEL_MAX_QUEDA, COR_INIMIGO,
+                      VEL_INIMIGO, COR_ATIRADOR, COR_PROJETIL_INIMIGO,
+                      VEL_PROJETIL_INIMIGO, COR_BOMBARDEIRO, VEL_BOMBARDEIRO, COR_FAIXA_DANO,
+                      LARGURA_BARRA_INIMIGO, ALTURA_BARRA_INIMIGO,
+                      OFFSET_BARRA_INIMIGO, COR_BARRA_INIMIGO_FUNDO,
+                      COR_BARRA_INIMIGO_VIDA, COR_BARRA_INIMIGO_BORDA, TEMPO_ESPERA_FAIXA_INIMIGO,
+                      VEL_FAIXA_DANO_INIMIGO)
+import math
 #classe base para inimigos, servirá como base para variações
 class Inimigo:
     def __init__(self, x, y, largura=20, altura=30, vida=1, velocidade=VEL_INIMIGO, cor=COR_INIMIGO):
@@ -10,7 +16,10 @@ class Inimigo:
         self.vel = pg.Vector2(0, 0) #vetor de velocidade atual
         self.rect = pg.Rect(x, y, largura, altura) #caixa de hitbox do inimigo
 
-        self.vida = vida #vida do inimigo
+        self.vida_maxima = vida #vida do inimigo
+        self.vida = vida
+        self.vida_atrasada = vida
+        self.espera_faixa = 0.0
         self.vivo = True #booleano pra saber se o inimigo está vivo
         self.velocidade = velocidade #velocidade do inimigo
         self.cor = cor #cor do inimigo
@@ -124,10 +133,20 @@ class Inimigo:
 
     #desconta HP e sinaliza morte
     def receber_dano(self, qtd=1):
-        self.vida -= qtd
+        if qtd > 0 and self.vivo:
+            self.espera_faixa = TEMPO_ESPERA_FAIXA_INIMIGO
+        self.vida = max(0, self.vida - qtd)
         if self.vida <= 0:
             self.vivo = False
-
+    # faz a faixa branca esperar e depois descer suavemente até a vida atual
+    def atualizar_barra_vida(self, dt):
+        if self.vida < self.vida_atrasada:
+            if self.espera_faixa > 0:
+                self.espera_faixa -= dt
+            else:
+                self.vida_atrasada = max(self.vida, self.vida_atrasada - VEL_FAIXA_DANO_INIMIGO * dt)
+        else:
+            self.vida_atrasada = self.vida
     #detecta se o inimigo caiu em um buraco fora da área jogável
     def fora_da_tela(self):
         return self.rect.top > ALTURA + 200
@@ -136,25 +155,52 @@ class Inimigo:
     def update(self, dt, solidos, plataformas, player, projeteis):
         raise NotImplementedError("O método update deve ser implementado nas subclasses de Inimigo.")
 
+    def draw_barra_vida(self, tela):
+        # Só mostra a barra se o inimigo tiver mais de 1 de vida e já tiver tomado dano
+        if self.vida_maxima <= 1 or self.vida >= self.vida_maxima:
+            return
+
+        prop_atual = max(0, min(self.vida / self.vida_maxima, 1))
+        prop_atrasada = max(0, min(self.vida_atrasada / self.vida_maxima, 1))
+
+        x = self.rect.centerx - LARGURA_BARRA_INIMIGO // 2
+        y = self.rect.top - OFFSET_BARRA_INIMIGO
+
+        fundo = pg.Rect(x, y, LARGURA_BARRA_INIMIGO, ALTURA_BARRA_INIMIGO)
+        faixa = pg.Rect(x, y, round(LARGURA_BARRA_INIMIGO * prop_atrasada), ALTURA_BARRA_INIMIGO)
+        preenchimento = pg.Rect(x, y, round(LARGURA_BARRA_INIMIGO * prop_atual), ALTURA_BARRA_INIMIGO)
+
+        # mesma ordem do hud.py: fundo -> faixa branca -> vida vermelha -> borda
+        pg.draw.rect(tela, COR_BARRA_INIMIGO_FUNDO, fundo)
+        pg.draw.rect(tela, COR_FAIXA_DANO, faixa)
+        pg.draw.rect(tela, COR_BARRA_INIMIGO_VIDA, preenchimento)
+        pg.draw.rect(tela, COR_BARRA_INIMIGO_BORDA, fundo, 1)
+
     #renderização base, provisória até que seja implementado os sprites
     def draw(self, tela):
         pg.draw.rect(tela, self.cor, self.rect)
+        self.draw_barra_vida(tela)
 
 #------------------------------------------------------------------------------------------------------------------------------------------
 
 #classe para projéteis disparados pelos inimigos.
 class ProjetilInimigo: 
-    def __init__(self, x, y, vx, vy, raio=3, cor=COR_PROJETIL_INIMIGO):
+    def __init__(self, x, y, vx, vy, raio=3, cor=COR_PROJETIL_INIMIGO, distancia_max=300):
         self.pos = pg.Vector2(x, y) #posição exata do projétil
+        self.origem = pg.Vector2(x, y) #ponto de onde o projétil saiu
         self.vel = pg.Vector2(vx, vy) #velocidade do projétil
         self.rect = pg.Rect(x - raio, y - raio, raio * 2, raio * 2) #caixa de colisão do projétil
         self.cor = cor
         self.ativo = True #booleano para saber se o projétil está ativo ou não
+        self.distancia_max = distancia_max #distância (px) até o projétil sumir
 
     def update(self, dt, solidos, player, largura_mapa=LARGURA, altura_mapa=ALTURA):
         self.pos += self.vel * dt #desloca posição real multiplicando pelos tempo do frame
         self.rect.center = (round(self.pos.x), round(self.pos.y)) #sincroniza o centro da hitbox com a posição
 
+        if self.pos.distance_to(self.origem) >= self.distancia_max:
+            self.ativo = False #percorreu a distância máxima: some
+            return
         if not (0 <= self.pos.x <= largura_mapa and 0 <= self.pos.y <= altura_mapa): #verifica se o projétil saiu da tela
             self.ativo = False #marca para remoção, saiu da área visível
             return #interrompe pra n checar sem necessidade
@@ -164,7 +210,7 @@ class ProjetilInimigo:
                 self.ativo = False
                 return
         if self.rect.colliderect(player.rect): #testa se o hitbox atingiu o player
-            player.respawn_pendente = True #jogador respawna pq ainda n tem vida (o main.py faz o respawn)
+            player.receber_dano() #jogador toma dano
             self.ativo = False #projétil some
     
     def draw(self, tela): #desenhar o projétil na tela, provisório até implementar sprites
@@ -174,7 +220,12 @@ class ProjetilInimigo:
 #========================================================================================================================
 
 class Patrulheiro(Inimigo):
+
+    def __init__(self, x, y, vida=12, velocidade=VEL_INIMIGO, cor=COR_INIMIGO):
+        super().__init__(x, y, vida=vida, velocidade=velocidade, cor=cor)
+
     def update(self, dt, solidos, plataformas, player, projeteis):
+        self.atualizar_barra_vida(dt)
         if self.no_chao and not self.sensor_chao(solidos, plataformas): #se tá pisando no chão e tem chão à frente
             self.direcao *= -1 #inverte a direção do inimigo
 
@@ -189,15 +240,14 @@ class Patrulheiro(Inimigo):
         #define interação com o jogador
         #no momento, faz o player respawnar caso colida, pois ainda não possui HP
         if self.rect.colliderect(player.rect):
-            player.respawn_pendente = True  # o main.py faz o respawn (e volta à sala do spawn)
+            player.receber_dano()
 
 class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
     COMPRIMENTO_MIRA = 300 #comprimento máximo do laser travado (px), igual pra todos os atiradores, independente do alcance
 
-    def __init__(
-        self, x, y, cadencia=2.0, alcance=260, vel_projetil=VEL_PROJETIL_INIMIGO, tempo_carga=0.4, tempo_trava=0.5, cor=COR_ATIRADOR):
-
-        super().__init__(x, y, largura=20, altura=30, vida=2, cor=cor)
+    def __init__(self, x, y, vida=6, cadencia=2.0, alcance=260, vel_projetil=VEL_PROJETIL_INIMIGO, tempo_carga=0.4, tempo_trava=0.5, cor=COR_ATIRADOR):
+        super().__init__(x, y, largura=20, altura=30, vida=vida, cor=cor)
+        
         self.cadencia = cadencia #cooldown entre disparos
         self.alcance = alcance
         self.vel_projetil = vel_projetil
@@ -211,6 +261,7 @@ class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
 
     #mecânicas feitas na classe inimigo
     def update(self, dt, solidos, plataformas, player, projeteis):
+        self.atualizar_barra_vida(dt)
         self.aplicar_gravidade(dt)
         self.mover_e_colidir(dt, solidos, plataformas, colidir_plataformas=False)
 
@@ -237,9 +288,9 @@ class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
                 self.timer = self.cadencia #reseta o timer para o cooldown do próximo tiro
                 self.direcao_mira = None #limpa a mira
                 self.fim_mira = None
-
-        if self.rect.colliderect(player.rect): #se colidiu com o player, faz ele respawnar
-            player.respawn_pendente = True  # o main.py faz o respawn (e volta à sala do spawn)
+        if self.rect.colliderect(player.rect):
+            player.receber_dano()
+        
 
     #avança a partir do atirador na direção travada até bater num sólido, no alcance máximo ou na borda da sala
     def calcular_fim_mira(self, solidos, passo=4):
@@ -257,7 +308,14 @@ class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
     def atirar(self, projeteis): #cria o projétil na direção que ficou travada
         direcao_tiro = pg.Vector2(self.direcao_mira) if self.direcao_mira else pg.Vector2(self.direcao, 0)
         vel = direcao_tiro * self.vel_projetil
-        projeteis.append(ProjetilInimigo(self.rect.centerx, self.rect.centery, vel.x, vel.y))
+        origem = pg.Vector2(self.rect.center)
+
+        if self.fim_mira: #distância exata até onde a linha vermelha termina
+            distancia = origem.distance_to(self.fim_mira)
+        else: #sem mira calculada: usa o comprimento máximo
+            distancia = self.COMPRIMENTO_MIRA
+
+        projeteis.append(ProjetilInimigo(origem.x, origem.y, vel.x, vel.y, distancia_max=distancia))
 
     def draw(self, tela): #renderizar o inimigo e seus efeitos visuais
         if self.estado == 'mirando':
@@ -276,4 +334,105 @@ class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
             piscando = self.timer < self.tempo_trava * 0.4 #nos últimos 40% da trava a linha pisca (aviso de tiro iminente)
             if not piscando or int(self.timer * 20) % 2 == 0:
                 pg.draw.line(tela, (255, 60, 60), inicio, self.fim_mira, 2) #linha fixa vermelha até o ponto de impacto
-    
+
+class Bombardeiro(Inimigo):  # voador que persegue o player na horizontal e solta projéteis só para baixo
+    def __init__(self, x, y, vida=4, cadencia=1.8, alcance=240, vel_projetil=VEL_PROJETIL_INIMIGO,
+                 distancia_tiro=400, tolerancia=10, cor=COR_BOMBARDEIRO):
+        super().__init__(x, y, largura=24, altura=18, vida=vida, velocidade=VEL_BOMBARDEIRO, cor=cor)
+        self.cadencia = cadencia              # cooldown entre bombas
+        self.alcance = alcance                # distância horizontal para começar a perseguir
+        self.vel_projetil = vel_projetil
+        self.distancia_tiro = distancia_tiro  # até onde a bomba cai antes de sumir
+        self.tolerancia = tolerancia          # margem (px) de alinhamento em x para soltar a bomba
+        self.estado = 'patrulha'              # 'patrulha' <-> 'perseguindo'
+        self.timer = 1.0                      # delay inicial para não atirar logo de cara
+        self.tempo = 0.0                      # relógio da ondulação vertical
+        self.amplitude = 14                   # quanto sobe e desce em relação à altura de spawn (px)
+
+    #movimento sem gravidade, só colide com sólidos e com os limites da sala; atravessa plataformas
+    def mover_voando(self, dt, solidos):
+        bateu_parede = False
+
+        #eixo x:
+        self.pos.x += self.vel.x * dt
+        self.rect.x = round(self.pos.x)
+        if self.rect.left <= 0:
+            self.rect.left = 0
+            bateu_parede = True
+        elif self.rect.right >= self.largura_mapa:
+            self.rect.right = self.largura_mapa
+            bateu_parede = True
+        for s in solidos:
+            if self.rect.colliderect(s):
+                if self.vel.x > 0:
+                    self.rect.right = s.left
+                elif self.vel.x < 0:
+                    self.rect.left = s.right
+                bateu_parede = True
+        self.pos.x = self.rect.x
+
+        #eixo y:
+        self.pos.y += self.vel.y * dt
+        self.rect.y = round(self.pos.y)
+        if self.rect.top <= 0:
+            self.rect.top = 0
+        elif self.rect.bottom >= self.altura_mapa:
+            self.rect.bottom = self.altura_mapa
+        for s in solidos:
+            if self.rect.colliderect(s):
+                if self.vel.y > 0:
+                    self.rect.bottom = s.top
+                elif self.vel.y < 0:
+                    self.rect.top = s.bottom
+        self.pos.y = self.rect.y
+
+        return bateu_parede
+
+    def update(self, dt, solidos, plataformas, player, projeteis):
+        self.atualizar_barra_vida(dt)
+        self.tempo += dt
+        if self.timer > 0:
+            self.timer -= dt
+
+        dx = player.rect.centerx - self.rect.centerx
+        player_abaixo = player.rect.centery > self.rect.centery
+
+        #decisão de estado (a histerese de 1.4x evita alternar rápido na borda do alcance)
+        if abs(dx) <= self.alcance and player_abaixo:
+            self.estado = 'perseguindo'
+        elif abs(dx) > self.alcance * 1.4 or not player_abaixo:
+            self.estado = 'patrulha'
+
+        #velocidade horizontal
+        if self.estado == 'perseguindo':
+            if abs(dx) > self.tolerancia:
+                self.direcao = 1 if dx > 0 else -1
+                self.vel.x = self.direcao * self.velocidade
+            else:
+                self.vel.x = 0 #alinhado com o player: para em cima dele
+        else:
+            self.vel.x = self.direcao * self.velocidade
+
+        #velocidade vertical: segue suavemente uma altura-alvo ondulando em torno do spawn
+        altura_alvo = self.spawn.y + math.sin(self.tempo * 3) * self.amplitude
+        self.vel.y = (altura_alvo - self.pos.y) * 4
+
+        if self.mover_voando(dt, solidos) and self.estado == 'patrulha':
+            self.direcao *= -1 #bateu em parede durante a patrulha: inverte
+
+        #solta a bomba se estiver alinhado, com o player abaixo e o cooldown zerado
+        if self.estado == 'perseguindo' and abs(dx) <= self.tolerancia and self.timer <= 0:
+            self.soltar_bomba(projeteis)
+            self.timer = self.cadencia
+
+        if self.rect.colliderect(player.rect): #contato direto causa dano
+            player.receber_dano()
+
+    def soltar_bomba(self, projeteis): #projétil sai da base do inimigo e cai reto para baixo
+        projeteis.append(ProjetilInimigo(self.rect.centerx, self.rect.bottom,
+                                         0, self.vel_projetil, distancia_max=self.distancia_tiro))
+
+    def draw(self, tela):
+        cor_atual = (255, 240, 120) if self.estado == 'perseguindo' and 0 < self.timer < 0.2 else self.cor
+        pg.draw.rect(tela, cor_atual, self.rect) #pisca amarelo logo antes de soltar a bomba
+        self.draw_barra_vida(tela)
