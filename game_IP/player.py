@@ -7,7 +7,10 @@ from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, VEL_MAX_QUEDA,
                       TEMPO_DESCER, VEL_DESCER, COR_PLAYER_DASH, VEL_DASH, DASH_COOLDOWN,
                       TEMPO_DASH, TEMPO_COYOTE, PULOS_NO_AR, VEL_PULO_DUPLO, TEMPO_INVENCIVEL_DASH,
                       VEL_CORTE_PULO, VIDA_MAXIMA, TEMPO_INVENCIVEL_DANO, TEMPO_BUFFER_PULO,
-                      VEL_VOO)
+                      VEL_VOO,
+                      MUNICAO_MAX, CADENCIA_TIRO, TEMPO_RECARGA, VEL_TIRO, TEMPO_VIDA_TIRO,
+                      TAM_TIRO, DANO_TIRO, SOBRECARGA_TIRO, COR_TIRO, COR_TIRO_NUCLEO, TEMPO_IMPACTO,
+                      ALCANCE_AUTOMIRA, ANGULO_AUTOMIRA, COR_ALVO_MIRA)
 
 # (adicionado por everton para desenhar o player)
 PASTA_PLAYER = Path(__file__).parent / "assets" / "player"
@@ -25,6 +28,67 @@ ANIMACOES = {
     "dash":   ("dash.png",        4, 16, False),
     "shoot":  ("shoot.png",       4, 14, False),
 }
+
+# controles do combate (tuplas para facilitar trocar/adicionar teclas)
+TECLAS_TIRO = (pg.K_j,)            # atirar (o botão esquerdo do mouse também atira)
+TECLAS_RECARGA = (pg.K_r,)         # recarregar manualmente
+# a mira não tem tecla: o player atira para o lado que está olhando e a mira automática
+# (estilo Dead Cells) corrige a direção quando tem inimigo na frente, mais alto ou mais baixo
+
+
+# bala do revólver ultrassônico do Bullseye.
+# além do dano, cada bala carrega uma descarga EMP que enche a "sobrecarga" do inimigo
+# (quando a barra enche, o inimigo fica atordoado e pode ser executado - lógica no inimigos.py)
+# as coordenadas são as da sala atual (as mesmas do player).
+class ProjetilPlayer:
+    def __init__(self, x, y, direcao):
+        self.pos = pg.Vector2(x, y)  # posição exata (float)
+        self.vel = pg.Vector2(direcao) * VEL_TIRO  # direcao é um vetor unitário (reto ou apontando para o alvo da mira automática)
+        self.rect = pg.Rect(0, 0, TAM_TIRO, TAM_TIRO)
+        self.rect.center = (round(x), round(y))
+        self.tempo_vida = TEMPO_VIDA_TIRO  # quando zera a bala some (define o alcance)
+        self.ativo = True  # quando vira False o player remove da lista
+
+    # move a bala e testa colisões. retorna o ponto de impacto (para o faiscado) ou None.
+    # não tem limite de sala: a bala some pelo tempo de vida ou ao bater em algo
+    # (os sólidos que vêm do mapa.colisoes() já incluem os das salas de cima/baixo).
+    def update(self, dt, solidos, inimigos):
+        self.tempo_vida -= dt
+        if self.tempo_vida <= 0:
+            self.ativo = False
+            return None
+
+        self.pos += self.vel * dt
+        self.rect.center = (round(self.pos.x), round(self.pos.y))
+
+        # bateu em parede/chão/teto (plataformas atravessáveis não param a bala)
+        for s in solidos:
+            if self.rect.colliderect(s):
+                self.ativo = False
+                return pg.Vector2(self.rect.center)
+
+        # acertou um inimigo
+        for inimigo in inimigos:
+            if inimigo.vivo and self.rect.colliderect(inimigo.rect):
+                inimigo.receber_dano(DANO_TIRO)
+                # descarga EMP: só funciona se o inimigo já tiver a barra de sobrecarga implementada
+                if hasattr(inimigo, "receber_sobrecarga"):
+                    inimigo.receber_sobrecarga(SOBRECARGA_TIRO)
+                self.ativo = False
+                return pg.Vector2(self.rect.center)
+        return None
+
+    def transladar(self, dx, dy):
+        self.pos += (dx, dy)
+        self.rect.move_ip(dx, dy)
+
+    def draw(self, tela, deslocamento=(0, 0)):
+        # rastro curto atrás da bala + núcleo claro (placeholder até ter sprite)
+        pos_tela = self.pos + deslocamento
+        rastro = pos_tela - self.vel.normalize() * 7
+        pg.draw.line(tela, COR_TIRO, rastro, pos_tela, 2)
+        pg.draw.rect(tela, COR_TIRO_NUCLEO, self.rect.move(deslocamento).inflate(-1, -1))
+
 
 class Player:
     def __init__(self, x, y):
@@ -62,6 +126,19 @@ class Player:
         self.respawn_pendente = False  # o main.py faz o respawn (e troca de sala, se precisar)
         self.voando = False  # voo de desenvolvimento (tecla 0, só com --dev)
 
+        # ---------------- combate: revólver ----------------
+        self.mira = pg.Vector2(1, 0)  # direção do tiro (vetor unitário)
+        self.alvo_mira = None  # inimigo em que a mira automática travou (ou None)
+        self.municao_max = MUNICAO_MAX
+        self.municao = MUNICAO_MAX
+        self.recarregando = False
+        self.tempo_recarga = 0  # tempo que falta para terminar a recarga
+        self.cooldown_tiro = 0  # tempo que falta para poder atirar de novo
+        self.tiro_antes = False  # mesma lógica do pulo: um tiro por aperto
+        self.recarga_antes = False
+        self.projeteis = []  # balas do player que estão voando
+        self.impactos = []  # faiscados de impacto: [posição, tempo restante]
+
         # animação de corrida (8 frames, vinda do PixelLab) (adicionado por everton para desenhar o player)
         # carrega as animações que existirem na pasta (as que faltam são ignoradas) (adcionado por everton)
         self.anims = {}
@@ -84,8 +161,11 @@ class Player:
     # limite_esq/limite_dir: até onde o player pode andar na horizontal.
     # por padrão é a tela, mas a sala atual pode passar a sua própria largura.
     # a queda para fora da sala é tratada no main.py, que sabe voltar para a sala do spawn.
-    def update(self, dt, solidos, plataformas, limite_esq=0, limite_dir=LARGURA):
+    # inimigos: lista de inimigos da sala (para as balas acertarem e para a mira automática).
+    # se não for passada, as balas ainda voam e batem nas paredes, só não acertam ninguém.
+    def update(self, dt, solidos, plataformas, limite_esq=0, limite_dir=LARGURA, inimigos=()):
         if not self.vivo:  # morre cabou ne papi
+            self.alvo_mira = None  # morto não mira (some a marcação no inimigo)
             return
         # teclas
         # identificar pressionamento de tecla e qual tecla foi apertada
@@ -96,13 +176,19 @@ class Player:
         espaco = teclas[pg.K_SPACE]
         w = teclas[pg.K_w]
         shift = teclas[pg.K_LSHIFT] or teclas[pg.K_RSHIFT]
+        tiro = any(teclas[k] for k in TECLAS_TIRO) or pg.mouse.get_pressed()[0]
+        recarga = any(teclas[k] for k in TECLAS_RECARGA)
 
         espaco_apertou = espaco and not self.pulo_antes
         w_apertou = w and not self.w_antes
         shift_apertou = shift and not self.dash_antes
+        tiro_apertou = tiro and not self.tiro_antes
+        recarga_apertou = recarga and not self.recarga_antes
         self.pulo_antes = espaco
         self.w_antes = w
         self.dash_antes = shift
+        self.tiro_antes = tiro
+        self.recarga_antes = recarga
 
         if self.voando:
             # voo de desenvolvimento: sem gravidade; setas/WASD movem nos dois eixos.
@@ -114,6 +200,7 @@ class Player:
                 self.direcao = 1 if direita else -1
             self._mover(dt, solidos, (), limite_esq, limite_dir)
             self.no_chao = self.na_plataforma = False
+            self._atualizar_projeteis(dt, solidos, inimigos)  # balas já disparadas continuam voando
             self.atualizar_animacao(dt)
             return
 
@@ -132,6 +219,14 @@ class Player:
             self.dash_cooldown -= dt
         if self.tempo_invencivel > 0:
             self.tempo_invencivel -= dt
+        if self.cooldown_tiro > 0:
+            self.cooldown_tiro -= dt
+        if self.recarregando:
+            self.tempo_recarga -= dt
+            if self.tempo_recarga <= 0:  # recarga terminou: tambor cheio
+                self.recarregando = False
+                self.tempo_recarga = 0
+                self.municao = self.municao_max
 
         if self.no_chao:  # bloco pra definir a logica do tempo de coyote
             self.tempo_coyote = TEMPO_COYOTE
@@ -147,11 +242,20 @@ class Player:
         if direita != esquerda and not self.dashando:
             self.direcao = 1 if direita else -1
 
+        # mira: para o lado que o player olha, ou travada no inimigo mais adequado à frente
+        self.alvo_mira = self._procurar_alvo(inimigos, solidos)
+        self.mira = self._calcular_mira()
+
+        # recarga manual (R) ou automática ao tentar atirar com o tambor vazio
+        if recarga_apertou or (tiro_apertou and self.municao == 0):
+            self.iniciar_recarga()
+
         # ações para cancelar o dash
         pode_descer = descer and self.no_chao and self.na_plataforma
         pode_pular = pulo and self.tempo_coyote > 0
         pode_pulo_duplo = pulo and not pode_pular and self.pulos_no_ar > 0
-        atacou = False
+        pode_atirar = tiro_apertou and self.cooldown_tiro <= 0 and self.municao > 0
+        atacou = pode_atirar  # atirar cancela o dash (e o tiro sai)
 
         if self.dashando and (pode_descer or pode_pular or pode_pulo_duplo or atacou):
             self.terminar_dash()
@@ -173,6 +277,9 @@ class Player:
             self.pulou_duplo = True  # (adicionado por everton)
             self.pulando = True  # o pulando serve para identificar o pulo e maneirar a intensidade dele
             self.tempo_buffer_pulo = 0
+
+        if pode_atirar:
+            self.disparar()
 
         if (shift_apertou and self.dash_disponivel and self.dash_cooldown <= 0 and not self.dashando):
             # ditar quando é permitido dashar e estabelecer os estados do momento do dash.
@@ -210,7 +317,108 @@ class Player:
         if self.no_chao:
             self.vel.y = 0
             self.pos.y = self.rect.y
+
+        # balas e faiscados (depois do movimento)
+        self._atualizar_projeteis(dt, solidos, inimigos)
         self.atualizar_animacao(dt)
+
+    # ======================= COMBATE: REVÓLVER =======================
+
+    # ponto de onde a bala sai: um pouco acima do centro (altura do braço) e só um pouco à frente.
+    # o deslocamento é pequeno de propósito: se fosse grande, um inimigo colado no player ficaria
+    # "atrás" da boca da arma e o tiro passaria por ele sem acertar.
+    def _boca_arma(self):
+        return pg.Vector2(self.rect.centerx + self.direcao * 4, self.rect.centery - 4)
+
+    # MIRA AUTOMÁTICA (análoga ao Dead Cells):
+    # entre os inimigos vivos que estão à FRENTE do player, dentro do alcance, dentro do cone
+    # (ângulo máximo acima/abaixo da horizontal) e sem parede no caminho, escolhe o melhor.
+    # "melhor" = mais perto, com uma penalidade para quem está muito fora da linha reta,
+    # assim um inimigo na mesma altura ganha de um um pouco mais perto mas bem mais alto.
+    def _procurar_alvo(self, inimigos, solidos):
+        boca = self._boca_arma()
+        melhor = None
+        melhor_nota = None
+        for inimigo in inimigos:
+            if not inimigo.vivo:
+                continue
+            alvo = pg.Vector2(inimigo.rect.center)
+            delta = alvo - boca
+            # só vale quem está na frente (para o lado que o player está olhando)
+            if delta.x * self.direcao <= 0:
+                continue
+            distancia = delta.length()
+            if distancia > ALCANCE_AUTOMIRA:
+                continue
+            # ângulo em relação à horizontal (0 = mesma altura, 90 = bem em cima/embaixo)
+            angulo = abs(delta.angle_to(pg.Vector2(self.direcao, 0)))
+            angulo = min(angulo, 360 - angulo)
+            if angulo > ANGULO_AUTOMIRA:
+                continue
+            if not self._linha_livre(boca, alvo, solidos):
+                continue
+            nota = distancia * (1 + angulo / ANGULO_AUTOMIRA)  # menor nota = alvo melhor
+            if melhor_nota is None or nota < melhor_nota:
+                melhor, melhor_nota = inimigo, nota
+        return melhor
+
+    # confere se não tem sólido entre dois pontos (anda pela linha em passos pequenos)
+    @staticmethod
+    def _linha_livre(inicio, fim, solidos, passo=4):
+        delta = fim - inicio
+        passos = max(1, int(delta.length() // passo))
+        for i in range(1, passos):
+            ponto = inicio + delta * (i / passos)
+            for s in solidos:
+                if s.collidepoint(ponto):
+                    return False
+        return True
+
+    # direção final do tiro: no alvo travado, ou reto para a frente
+    def _calcular_mira(self):
+        if self.alvo_mira is not None:
+            direcao = pg.Vector2(self.alvo_mira.rect.center) - self._boca_arma()
+            if direcao.length() > 0:
+                return direcao.normalize()
+        return pg.Vector2(self.direcao, 0)
+
+    # cria a bala na "boca" da arma e gasta munição
+    def disparar(self):
+        if self.recarregando:  # revólver: atirar com bala no tambor interrompe a recarga
+            self.recarregando = False
+            self.tempo_recarga = 0
+        self.municao -= 1
+        self.cooldown_tiro = CADENCIA_TIRO
+        origem = self._boca_arma()
+        self.projeteis.append(ProjetilPlayer(origem.x, origem.y, self.mira))
+        self.atirar()  # animação de tiro (everton)
+        if self.municao == 0:
+            self.iniciar_recarga()  # tambor vazio: recarrega sozinho
+
+    def iniciar_recarga(self):
+        if self.recarregando or self.municao >= self.municao_max:
+            return
+        self.recarregando = True
+        self.tempo_recarga = TEMPO_RECARGA
+
+    @property
+    def progresso_recarga(self):  # de 0 (começou) a 1 (terminou), útil para o HUD
+        if not self.recarregando:
+            return 1
+        return 1 - self.tempo_recarga / TEMPO_RECARGA
+
+    def _atualizar_projeteis(self, dt, solidos, inimigos):
+        for proj in self.projeteis:
+            impacto = proj.update(dt, solidos, inimigos)
+            if impacto is not None:
+                self.impactos.append([impacto, TEMPO_IMPACTO])
+        self.projeteis = [p for p in self.projeteis if p.ativo]
+
+        for imp in self.impactos:
+            imp[1] -= dt
+        self.impactos = [imp for imp in self.impactos if imp[1] > 0]
+
+    # =================================================================
 
     # toda ideia de mudança de posição partem de uma mesma premissa:
     # primeiro a velocidade altera conforme aperto da tecla de movimento.
@@ -361,14 +569,48 @@ class Player:
         self.tempo_buffer_pulo = 0
         self.no_chao = False
         self.na_plataforma = False
+        # balas não acompanham o player no respawn
+        self.projeteis.clear()
+        self.impactos.clear()
+        self.alvo_mira = None
 
     def transladar(self, dx, dy):
         self.pos += (dx, dy)
         self.rect.move_ip(dx, dy)
+        # ao passar para a sala de cima/baixo, as balas e faiscados mudam de coordenada junto
+        for proj in self.projeteis:
+            proj.transladar(dx, dy)
+        for imp in self.impactos:
+            imp[0] += (dx, dy)
+        self.alvo_mira = None  # os inimigos da sala antiga não valem mais
 
     # desenha os elementos postos no player e seus atributos na tela.
     # deslocamento: onde a sala atual começa no canvas (vem da câmera).
     def draw(self, tela, deslocamento=(0, 0)):
+        # balas e faiscados primeiro: continuam aparecendo mesmo com o player piscando
+        for proj in self.projeteis:
+            proj.draw(tela, deslocamento)
+        for pos, tempo in self.impactos:
+            raio = 2 + round(4 * (1 - tempo / TEMPO_IMPACTO))  # o faiscado cresce enquanto some
+            pg.draw.circle(tela, COR_TIRO, pos + deslocamento, raio, 1)
+
+        # marcação de mira travada: quatro cantinhos em volta do inimigo
+        if self.alvo_mira is not None and self.alvo_mira.vivo:
+            r = self.alvo_mira.rect.move(deslocamento).inflate(6, 6)
+            t = 4  # tamanho de cada cantinho
+            for cx, cy, dx, dy in ((r.left, r.top, 1, 1), (r.right - 1, r.top, -1, 1),
+                                   (r.left, r.bottom - 1, 1, -1), (r.right - 1, r.bottom - 1, -1, -1)):
+                pg.draw.line(tela, COR_ALVO_MIRA, (cx, cy), (cx + dx * t, cy))
+                pg.draw.line(tela, COR_ALVO_MIRA, (cx, cy), (cx, cy + dy * t))
+
+        # barrinha de recarga acima da cabeça (o HUD pode mostrar a munição depois)
+        if self.recarregando:
+            barra = self.rect.move(deslocamento)
+            barra = pg.Rect(barra.centerx - 10, barra.top - 6, 20, 2)
+            pg.draw.rect(tela, (40, 50, 65), barra)
+            barra.width = round(20 * self.progresso_recarga)
+            pg.draw.rect(tela, COR_TIRO, barra)
+
         # pisca enquanto está invencível depois de levar dano (vem da main)
         if self.tempo_invencivel > 0 and int(self.tempo_invencivel * 10) % 2 == 0:
             return

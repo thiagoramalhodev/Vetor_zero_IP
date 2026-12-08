@@ -183,7 +183,8 @@ while True:
     if not pausado and estado == "jogando":
         limite_esq, limite_dir = levels.limites_x()
         solidos, plataformas = mapa.colisoes(sala_atual)
-        player.update(dt, solidos, plataformas, limite_esq, limite_dir)
+        player.update(dt, solidos, plataformas, limite_esq, limite_dir,
+                      inimigos=levels.inimigos)  # inimigos: para as balas do player acertarem
 
         # faixa de dano da barra de vida
         hud.update(dt, player.vida)
