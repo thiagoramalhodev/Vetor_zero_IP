@@ -33,6 +33,7 @@ class HUD:
         self.fonte_critico = pg.font.Font(None, TAM_FONTE_HUD + ACRESCIMO_FONTE_CRITICO)
         # molduras em PNG (carregadas uma vez só, pelo mesmo motivo da fonte)
         self.img_moldura = carregar_png("moldura.png")
+        self.img_retrato = carregar_png("retrato.png")  # busto do personagem (26x26)
         self.img_barra_vida = carregar_png("barra-de-vida.png")
         self.img_barra_armadura = carregar_png("barra-armadura.png")
         # ícone da sucata: a mesma imagem do item, reduzida pro tamanho do HUD
@@ -99,12 +100,13 @@ class HUD:
     def draw(self, tela, sucata_total, vida, vida_max, armadura=0, armadura_max=0):
         x0, y0 = MARGEM_HUD, MARGEM_HUD
 
-        # retrato: um quadrado provisório dentro do miolo da moldura
-        # (quando o retrato do personagem ficar pronto, ele entra no lugar dele)
+        # retrato: a imagem do personagem dentro do miolo da moldura.
+        # sem a imagem, fica o quadrado ciano de antes
         mx, my, largura, altura = ESPACO_MOLDURA
-        pg.draw.rect(tela, COR_RETRATO, (x0 + mx, y0 + my, largura, altura))
-        if self.img_moldura:
-            tela.blit(self.img_moldura, (x0, y0))
+        if self.img_retrato:
+            tela.blit(self.img_retrato, (x0 + mx, y0 + my))
+        else:
+            pg.draw.rect(tela, COR_RETRATO, (x0 + mx, y0 + my, largura, altura))
 
         # as barras e a sucata ficam na coluna do lado da moldura
         coluna_x = x0 + TAM_MOLDURA_RETRATO + ESPACO_HUD

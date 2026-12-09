@@ -198,8 +198,8 @@ VEL_FAIXA_DANO = 30               # define a velocidade a qual ela desce (pontos
 # é lá dentro que o código desenha o fundo e o preenchimento da barra
 ESPACO_BARRA_VIDA = (9, 8, 46, 5)
 ESPACO_BARRA_ARMADURA = (11, 6, 42, 5)
-ESPACO_MOLDURA = (10, 10, 13, 13)
-TAM_MOLDURA_RETRATO = 32    # a moldura do retrato é um quadrado de 32x32
+ESPACO_MOLDURA = (10, 10, 26, 26)
+TAM_MOLDURA_RETRATO = 46    # a moldura do retrato é um quadrado de 46x46
 ALTURA_MOLDURA_BARRA = 16   # cada moldura de barra tem 16 de altura (64x16)
 
 # Minimapa (canto superior direito; segurar Tab expande)
