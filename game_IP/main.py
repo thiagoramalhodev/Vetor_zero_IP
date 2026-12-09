@@ -282,10 +282,6 @@ while True:
         # faixa de dano da barra de vida
         hud.update(dt, player.vida)
 
-        # TESTE TEMPORÁRIO: aperta K pra tomar dano (apagar depois)
-        if pg.key.get_pressed()[pg.K_k]:
-            player.receber_dano(10)
-
         # quando a armadura quebra, o player avisa e a gente mostra o texto em cima dele
         if player.armadura_quebrou:
             player.armadura_quebrou = False
