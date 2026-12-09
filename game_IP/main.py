@@ -214,6 +214,8 @@ while True:
             if evento.type == pg.KEYDOWN and evento.key == pg.K_ESCAPE:
                 estado = "pausa"
                 menu_pausa.indice = 0
+            if evento.type == pg.MOUSEBUTTONDOWN and evento.button == 3:
+                player.lamina_clique_evento = True # garante clique direito rápido/toque de 2 dedos no touchpad
             # voo de desenvolvimento: só existe quando o jogo foi iniciado com --dev
             if (MODO_DEV and evento.type == pg.KEYDOWN
                     and evento.key in (pg.K_0, pg.K_KP0)):
