@@ -19,7 +19,7 @@ from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, VEL_MAX_QUEDA,
                       LAMINA_COOLDOWN_COMBO, LAMINA_ALCANCE, LAMINA_ALCANCE_FINAL,
                       LAMINA_ALTURA, DANO_LAMINA, DANO_LAMINA_FINAL,
                       COR_LAMINA, COR_LAMINA_NUCLEO,
-                      HITSTOP_LAMINA, HITSTOP_LAMINA_FINAL, PROP_ARMADURA_TOPO)
+                      HITSTOP_LAMINA, HITSTOP_LAMINA_FINAL)
 
 # (adicionado por everton para desenhar o player)
 PASTA_PLAYER = Path(__file__).parent / "assets" / "player"
@@ -28,21 +28,9 @@ ALTURA_SPRITE = None
 # True mostra o retângulo de colisão por cima do sprite (útil para ajustar)
 MOSTRAR_HITBOX = False
 
-# animações geradas em escala diferente da corrida: nome -> fator de redução
-ESCALAS = {"idle": 0.75}
-
-
-def escalar(frames, fator):
-    # reduz todos os frames pelo mesmo fator (sem suavizar, para manter o pixel art nítido)
-    if fator == 1:
-        return frames
-    return [pg.transform.scale(f, (round(f.get_width() * fator), round(f.get_height() * fator)))
-            for f in frames]
-
-
-# nome: (arquivo, nº de frames, fps, repete?)  -> ajsuste o nº de frames de cada uma (adicioando por everton)
+# nome: (arquivo, nº de frames, fps, repete?)  -> ajuste o nº de frames de cada uma (adicioando por everton)
 ANIMACOES = {
-    "idle":   ("idle.png",        8, 8,  True),
+    "idle":   ("idle.png",        6, 6,  True),
     "run":    ("run.png",         8, 12, True),
     "jump":   ("jump.png",        4, 10, False),
     "double": ("double_jump.png", 6, 14, False),
@@ -148,15 +136,10 @@ class Player:
         self.vida_maxima = VIDA_MAXIMA
         self.vida = VIDA_MAXIMA
         self.armadura = 0  # durabilidade da armadura: quantos golpes ela ainda aguenta
-
         # vira True quando a armadura acaba, o main mostra o texto
         self.armadura_quebrou = False
         # contorno e sprite azulado de cada frame, calculados uma vez só
-        # self.cache_armadura = {}
-        # placa que aparece no corpo com armadura
-        self.img_armadura = self._criar_img_armadura()
-
-        self.vivo = True
+        self.cache_armadura = {}
         self.vivo = True
         self.tempo_invencivel = 0
         self.tempo_buffer_pulo = 0
@@ -219,28 +202,20 @@ class Player:
             if not caminho.exists():
                 continue
             frames = load_strip(str(caminho), n)
-            frames = escalar(frames, ESCALAS.get(nome, 1))
             if ALTURA_SPRITE:
                 frames = [pg.transform.scale(
                     f, (round(f.get_width() * ALTURA_SPRITE / f.get_height()), ALTURA_SPRITE))
                     for f in frames]
             self.anims[nome] = Animation(frames, fps=fps, loop=loop)
-            # versões para a esquerda (opcional): mesmo nome com sufixo _esq, ex.: idle_esq.png
-        self.frames_esq = {}
-        for nome, (arquivo, n, fps, loop) in ANIMACOES.items():
-            caminho = PASTA_PLAYER / arquivo.replace(".png", "_esq.png")
-            if nome in self.anims and caminho.exists():
-                self.frames_esq[nome] = escalar(load_strip(
-                    str(caminho), n), ESCALAS.get(nome, 1))
         self.anim_nome = "run"           # animação que está tocando agora
         self.pulou_duplo = False         # para escolher a animação de pulo duplo
         self.tempo_tiro = 0              # tempo restante da animação de tiro
         # linha dos pés dentro da imagem (usa a corrida como referência)
-        self.pe_ys = {nome: max(f.get_bounding_rect().bottom for f in a.frames)
-                      for nome, a in self.anims.items()}
+        self.pe_y = max(f.get_bounding_rect(
+        ).bottom for f in self.anims["run"].frames)
 
     # limite_esq/limite_dir: até onde o player pode andar na horizontal.
-    # por padrão é a tela, mas a sala atual pode passar a sua própria largura.y = self.rect.bottom - self.pe_y
+    # por padrão é a tela, mas a sala atual pode passar a sua própria largura.
     # a queda para fora da sala é tratada no main.py, que sabe voltar para a sala do spawn.
     # ancoragens: pontos (x, y) das argolas da sala atual (para o gancho).
     # agarres: retângulos das paredes marcadas alcançáveis (para as garras).
@@ -1100,18 +1075,11 @@ class Player:
         piscando_invisivel = self.tempo_invencivel > 0 and int(
             self.tempo_invencivel * 10) % 2 == 0
         if not piscando_invisivel:
-            anim = self.anims[self.anim_nome]
-        frames_esq = self.frames_esq.get(self.anim_nome)
-        if self.direcao == -1 and frames_esq:
-            img = frames_esq[anim.indice %
-                             len(frames_esq)]   # arte própria da esquerda
-        else:
-            img = anim.imagem
+            img = self.anims[self.anim_nome].imagem
             if self.direcao == -1:
-                # sem arte da esquerda: espelha
                 img = pg.transform.flip(img, True, False)
             x = rect_tela.centerx - img.get_width() // 2
-            y = self.rect.bottom - self.pe_ys[self.anim_nome]
+            y = rect_tela.bottom - self.pe_y
             tela.blit(img, (x, y))
         # armadura equipada: o personagem ganha um contorno azul e um leve tom azulado.
         # tudo sai do próprio sprite, então se adapta ao corpo em qualquer animação
@@ -1133,12 +1101,6 @@ class Player:
             # a silhueta é colada 1 px pra cada lado, por baixo do sprite: sobra o contorno
             for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                 tela.blit(silhueta, (x + dx, y + dy))
-            # armadura equipada: placa por cima do tronco, centralizada no corpo
-            if self.armadura > 0:
-                x_placa = rect_tela.centerx - self.img_armadura.get_width() // 2
-                y_placa = rect_tela.top + \
-                    round(rect_tela.height * PROP_ARMADURA_TOPO)
-                tela.blit(self.img_armadura, (x_placa, y_placa))
         if self.lamina_tempo > 0:
             self._desenhar_feixe_lamina(tela, rect_tela)
         if MOSTRAR_HITBOX:
