@@ -12,7 +12,8 @@ import sys
 # (é só uma dica para o SDL; nos outros sistemas é ignorada)
 os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
 import pygame as pg
-from settings import (LARGURA, ALTURA, FPS, COR_FUNDO, MODO_DEV, COR_VOO, ARMADURA_DURABILIDADE, COR_ARMADURA, MSG_ARMADURA_QUEBROU)
+import random
+from settings import (LARGURA, ALTURA, FPS, COR_FUNDO, MODO_DEV, COR_VOO, ARMADURA_DURABILIDADE, COR_ARMADURA, MSG_ARMADURA_QUEBROU, HITSTOP_ESCALA)
 from player import Player
 from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerdaCima,
                     SalaEsquerdaBaixo, SalaDireitaCima, SalaDireitaBaixo, Galeria, Terracos,
@@ -22,14 +23,15 @@ from mapa import Mapa, OPOSTO
 from menu import MenuPrincipal
 from colecionaveis import Sucata, Cura, Armadura, criar_gancho, criar_garras
 from hud import HUD, TextoFlutuante, AvisoHabilidade
+from inimigos import eventos_dano
+from settings import (COR_TEXTO_DANO, TEMPO_TEXTO_DANO, VEL_TEXTO_DANO, COR_TEXTO_CRITICO, TEMPO_TEXTO_CRITICO, VEL_TEXTO_CRITICO)
 from minimapa import Minimapa
 # ===================================================
 
 pg.init()  # inicializa a biblioteca pygame.
 larg_monitor, alt_monitor = pg.display.get_desktop_sizes()[0]
-escala_inicial = max(1, min(int(larg_monitor * 0.9) //
-                     LARGURA, int(alt_monitor * 0.85) // ALTURA))
-tamanho_janela = (LARGURA * escala_inicial, ALTURA * escala_inicial)  # usado no modo janela (F11)
+escala_inicial = max(1, min(int(larg_monitor * 0.9) // LARGURA, int(alt_monitor * 0.85) // ALTURA))
+tamanho_janela = (LARGURA * escala_inicial, ALTURA * escala_inicial) # usado no modo janela (F11)
 
 
 # tela cheia (padrão) ou janela redimensionável. F11 alterna entre as duas.
@@ -41,8 +43,8 @@ def abrir_janela(cheia):
 
 tela_cheia = True
 janela = abrir_janela(tela_cheia)
-canvas = pg.Surface((LARGURA, ALTURA))  # jogo vai rolar visualmente aqui (480 x 270)
-_quadros_escala = {}  # superfícies reaproveitadas na ampliação (uma por tamanho)
+canvas = pg.Surface((LARGURA, ALTURA)) # jogo vai rolar visualmente aqui (480 x 270)
+_quadros_escala = {} # superfícies reaproveitadas na ampliação (uma por tamanho)
 
 
 # amplia o canvas lógico para ocupar o máximo da janela sem distorcer (16:9).
@@ -62,11 +64,11 @@ def apresentar(janela, canvas):
         if (w, h) not in _quadros_escala:
             _quadros_escala[w, h] = pg.Surface((w, h), 0, canvas)
         imagem = pg.transform.smoothscale(imagem, (w, h), _quadros_escala[w, h])
-    janela.fill((0, 0, 0))  # barras pretas só no espaço que sobrar
+    janela.fill((0, 0, 0)) # barras pretas só no espaço que sobrar
     janela.blit(imagem, ((jw - w) // 2, (jh - h) // 2))
 
-relogio = pg.time.Clock()  # relogio pra contar o tempo
-pausado = False  # utilizado para freezar o jogo quando for minizado, pra n ficar rodando em segunda instância
+relogio = pg.time.Clock() # relogio pra contar o tempo
+pausado = False # utilizado para freezar o jogo quando for minizado, pra n ficar rodando em segunda instância
 
 # todas as salas do mapa, criadas uma vez só (assim cada sala guarda o seu estado,
 # ex: inimigos derrotados continuam derrotados ao voltar).
@@ -97,7 +99,7 @@ salas = {
     **salas_subsolo(),
 }
 sala_atual = sala_spawn = "antecamara"
-levels = salas[sala_atual]  # sala onde o player está agora
+levels = salas[sala_atual] # sala onde o player está agora
 mapa = Mapa(salas, sala_atual)
 superficies = {
     nome: pg.Surface((sala.largura, sala.altura)).convert()
@@ -106,7 +108,7 @@ superficies = {
 player = Player(56, 215)
 menu = MenuPrincipal("Vetor Zero", ["Jogar", "Sair"])  # cria o menu
 menu_pausa = MenuPrincipal("PAUSA", ["Continuar Jogando", "Sair"])
-estado = "menu"  # começa no menu
+estado = "menu" # começa no menu
 
 # itens de teste na tela inicial (antecâmara), tudo no chão perto de onde o player nasce.
 # depois a gente espalha cada um pelas salas certas
@@ -146,10 +148,12 @@ aviso_habilidade = None  # caixa com a instrução depois de pegar um item
 # (Por enquanto coloquei aqui no main.py pra não mexer no player.py no momento.)
 sucata_total = 0
 lista_textos = []
+textos_dano = []
 
 hud = HUD()  # cria o objeto HUD (a fonte é criada aqui dentro, uma vez só)
 # minimapa montado a partir das salas (posições, plataformas e saídas reais)
 minimapa = Minimapa(mapa)
+tempo_hitstop = 0 # tempo restante da travada curta ao acertar golpe corpo a corpo
 
 
 # cria o texto flutuante em cima do item que foi pego.
@@ -210,6 +214,8 @@ while True:
             if evento.type == pg.KEYDOWN and evento.key == pg.K_ESCAPE:
                 estado = "pausa"
                 menu_pausa.indice = 0
+            if evento.type == pg.MOUSEBUTTONDOWN and evento.button == 3:
+                player.lamina_clique_evento = True # garante clique direito rápido/toque de 2 dedos no touchpad
             # voo de desenvolvimento: só existe quando o jogo foi iniciado com --dev
             if (MODO_DEV and evento.type == pg.KEYDOWN
                     and evento.key in (pg.K_0, pg.K_KP0)):
@@ -227,12 +233,22 @@ while True:
                 sys.exit()
 
     # so atualiza os eventos do jogo enquanto o jogador estiver jogando de fato.
+    dt_jogo = dt
     if not pausado and estado == "jogando":
+        if tempo_hitstop > 0:
+            dt_jogo = dt * HITSTOP_ESCALA # cena quase congelada durante o hit stop
+            tempo_hitstop = max(0, tempo_hitstop - dt)
+
         limite_esq, limite_dir = levels.limites_x()
         solidos, plataformas = mapa.colisoes(sala_atual)
-        player.update(dt, solidos, plataformas, limite_esq, limite_dir,
+        player.update(dt_jogo, solidos, plataformas, limite_esq, limite_dir,
                       ancoragens=levels.pontos_ancoragem(),
                       agarres=mapa.agarres(sala_atual), inimigos=levels.inimigos)
+
+        if player.pedido_hitstop > 0:
+            tempo_hitstop = max(tempo_hitstop, player.pedido_hitstop)
+            player.pedido_hitstop = 0
+            dt_jogo = dt * HITSTOP_ESCALA # já aplica a travada no frame do impacto
 
         # faixa de dano da barra de vida
         hud.update(dt, player.vida)
@@ -255,6 +271,8 @@ while True:
             sala_atual = levels.saidas[lado]
             levels = salas[sala_atual]
             lista_textos.clear()
+            textos_dano.clear()
+            eventos_dano.clear()
             player.soltar_gancho()  # a corda não atravessa para outra sala
             player.e_usado = True
             if lado in ("cima", "baixo"):
@@ -269,18 +287,20 @@ while True:
     if estado == "jogando":
         # gerenciador do ciclo de vida dos inimigos
         for inimigo in levels.inimigos[:]:
-            inimigo.update(dt, levels.solidos, levels.plataformas,
+            inimigo.update(dt_jogo, levels.solidos, levels.plataformas,
                            player, levels.projeteis_inimigos)
             if not inimigo.vivo:
                 # remove inimigo morto da lista de inimigos
                 levels.inimigos.remove(inimigo)
         for proj in levels.projeteis_inimigos:
-            proj.update(dt, levels.solidos, player, levels.largura, levels.altura)
+            proj.update(dt_jogo, levels.solidos, player, levels.largura, levels.altura)
         levels.projeteis_inimigos[:] = [p for p in levels.projeteis_inimigos if p.ativo]
 
         if player.respawn_pendente or player.rect.top > levels.altura + 200:
             if sala_atual != sala_spawn:
                 lista_textos.clear()
+                textos_dano.clear()
+                eventos_dano.clear()
             sala_atual = sala_spawn
             levels = salas[sala_atual]
             player.respawn()
@@ -373,6 +393,25 @@ while True:
                 nova_lista_textos.append(texto)
         lista_textos = nova_lista_textos
 
+ # --- NÚMEROS DE DANO ---
+        # transforma os eventos que os inimigos registraram em textos flutuantes
+        for x, y, valor, critico in eventos_dano:
+            if critico:
+                textos_dano.append(TextoFlutuante(
+                    x + random.randint(-6, 6), y - 6, f"{valor}!", COR_TEXTO_CRITICO,
+                    hud.fonte_critico, levels.largura,
+                    TEMPO_TEXTO_CRITICO, VEL_TEXTO_CRITICO))
+            else:
+                textos_dano.append(TextoFlutuante(
+                    x + random.randint(-6, 6), y, str(valor), COR_TEXTO_DANO,
+                    hud.fonte, levels.largura,
+                    TEMPO_TEXTO_DANO, VEL_TEXTO_DANO))
+        eventos_dano.clear()
+
+        for texto in textos_dano:
+            texto.update(dt)
+        textos_dano[:] = [t for t in textos_dano if not t.acabou]
+    
         # --- CÂMERA ---
         camera = mapa.camera(sala_atual, player.rect)
 
@@ -402,6 +441,8 @@ while True:
         deslocamento = (ox - camera.x, oy - camera.y)
         player.draw(canvas, deslocamento)
         for texto in lista_textos:
+            texto.draw(canvas, deslocamento)
+        for texto in textos_dano:
             texto.draw(canvas, deslocamento)
         # HUD direto no canvas = fica fixo na tela, por cima do mundo
         hud.draw(canvas, sucata_total, player.vida, player.vida_maxima, player.armadura, ARMADURA_DURABILIDADE)

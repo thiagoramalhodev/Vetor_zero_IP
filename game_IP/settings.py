@@ -84,6 +84,22 @@ ALCANCE_AUTOMIRA = 230     # distância máxima (px) para a mira travar em um in
 ANGULO_AUTOMIRA = 50       # abertura do cone (graus para cima ou para baixo da horizontal)
 COR_ALVO_MIRA = (255, 90, 90)  # cor das marcações em volta do inimigo travado
 
+# Combate - lâmina retrátil (combo de 3 golpes no botão direito do mouse)
+LAMINA_DURACAO = 0.13 # duração de cada golpe ativo e do feixe visual (s)
+LAMINA_INTERVALO = 0.16 # tempo mínimo entre um golpe e o próximo dentro do combo (s)
+LAMINA_JANELA_COMBO = 0.45 # tempo máximo após um golpe para continuar o combo (s)
+LAMINA_COOLDOWN_COMBO = 0.55 # tempo de espera após o 3º golpe para iniciar outra sequência (s)
+LAMINA_ALCANCE = 28 # alcance horizontal da hitbox nos golpes 1 e 2 (px)
+LAMINA_ALCANCE_FINAL = 36 # alcance horizontal maior no 3º golpe (px)
+LAMINA_ALTURA = 30 # altura da hitbox do corte (px)
+DANO_LAMINA = 1 # dano dos golpes 1 e 2
+DANO_LAMINA_FINAL = 2 # dano do 3º golpe (finalizador do combo)
+COR_LAMINA = (60, 185, 255) # azul-ciano do feixe externo da lâmina
+COR_LAMINA_NUCLEO = (220, 248, 255) # brilho claro no centro do feixe
+HITSTOP_LAMINA = 0.055 # duração da travada (hit stop) ao acertar golpe normal (s)
+HITSTOP_LAMINA_FINAL = 0.095 # travada mais forte no 3º golpe ou crítico (s)
+HITSTOP_ESCALA = 0.06 # velocidade do jogo durante o hit stop (quase congelado, sem zerar dt)
+
 # Inimigos (valores base)
 COR_INIMIGO = (220, 60, 60)  # inimigo de cor vermelha
 VEL_INIMIGO = 65  # velocidade do inimigo
@@ -100,6 +116,8 @@ COR_BARRA_INIMIGO_VIDA = (220, 60, 60)
 COR_BARRA_INIMIGO_BORDA = (150, 160, 180)
 TEMPO_ESPERA_FAIXA_INIMIGO = 0.35  
 VEL_FAIXA_DANO_INIMIGO = 3
+COR_CACADOR = (200, 90, 40)
+VEL_CACADOR = 70
 # cor do menu do jogo
 COR_TITULO = (230, 230, 255)
 COR_TEXTO = (150, 160, 180)
@@ -193,4 +211,16 @@ ALTURA_CHAO = 20  # espessura do chão das salas
 MARGEM_ENTRADA = 16  # distância (px) da borda onde o player aparece ao entrar numa sala
 ESPESSURA_PAREDE = 16  # espessura das paredes e tetos das salas
 ALTURA_PORTA = 60  # altura da passagem nas paredes laterais com saída
-#
+
+# --- números de dano ---
+COR_TEXTO_DANO = (255, 255, 255)
+TEMPO_TEXTO_DANO = 0.7
+VEL_TEXTO_DANO = 40
+
+COR_TEXTO_CRITICO = (255, 210, 60)
+TEMPO_TEXTO_CRITICO = 1.0
+VEL_TEXTO_CRITICO = 30
+ACRESCIMO_FONTE_CRITICO = 6   # quanto a fonte do crítico é maior que a do HUD
+
+CHANCE_CRITICO = 0.15         # 15% de chance
+MULT_CRITICO = 2              # dano dobrado no crítico
