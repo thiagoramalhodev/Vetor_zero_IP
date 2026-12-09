@@ -144,21 +144,21 @@ estado = "menu" # começa no menu
 # Sucata (moeda de troca)
 sucatas_por_sala = {nome: [] for nome in salas}
 sucatas_por_sala["antecamara"] = [
-    Sucata(210, 242),
-    Sucata(230, 242),  # coladinha na outra, pra testar os textos empilhando
-    Sucata(260, 242),
+    Sucata(210, 234),
+    Sucata(230, 234),  # coladinha na outra, pra testar os textos empilhando
+    Sucata(260, 234),
 ]
 lista_sucatas = sucatas_por_sala[sala_atual]
 
 # cura (só é pega quando a vida não está cheia)
 curas_por_sala = {nome: [] for nome in salas}
-curas_por_sala["antecamara"] = [Cura(160, 242)]
+curas_por_sala["antecamara"] = [Cura(160, 234)]
 lista_curas = curas_por_sala[sala_atual]
 
 # armadura (só é pega quando o player está sem armadura).
 # ela é mais alta (14 px), então o y sobe pra ela ficar em cima do chão (250)
 armaduras_por_sala = {nome: [] for nome in salas}
-armaduras_por_sala["antecamara"] = [Armadura(110, 236)]
+armaduras_por_sala["antecamara"] = [Armadura(110, 234)]
 lista_armaduras = armaduras_por_sala[sala_atual]
 
 # itens de habilidade: cada um existe uma vez por partida (ao pegar, sai da lista;
@@ -281,10 +281,6 @@ while True:
 
         # faixa de dano da barra de vida
         hud.update(dt, player.vida)
-
-        # TESTE TEMPORÁRIO: aperta K pra tomar dano (apagar depois)
-        if pg.key.get_pressed()[pg.K_k]:
-            player.receber_dano(10)
 
         # quando a armadura quebra, o player avisa e a gente mostra o texto em cima dele
         if player.armadura_quebrou:

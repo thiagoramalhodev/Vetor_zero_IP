@@ -14,9 +14,7 @@ from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, VEL_MAX_QUEDA,
                       TEMPO_SEM_AGARRE,
                       MUNICAO_MAX, CADENCIA_TIRO, TEMPO_RECARGA, VEL_TIRO, TEMPO_VIDA_TIRO,
                       TAM_TIRO, DANO_TIRO, SOBRECARGA_TIRO, COR_TIRO, COR_TIRO_NUCLEO, TEMPO_IMPACTO,
-                      ALCANCE_AUTOMIRA, ANGULO_AUTOMIRA, COR_ALVO_MIRA, ARMADURA_DURABILIDADE, COR_ARMADURA, COR_ARMADURA_BORDA,
-                      ALPHA_ARMADURA, PROP_ARMADURA_TOPO, PROP_ARMADURA_ALTURA,
-                      PROP_ARMADURA_LARGURA, CHANCE_CRITICO, MULT_CRITICO,
+                      ALCANCE_AUTOMIRA, ANGULO_AUTOMIRA, COR_ALVO_MIRA, ARMADURA_DURABILIDADE, COR_ARMADURA_BORDA, TOM_ARMADURA, CHANCE_CRITICO, MULT_CRITICO,
                       LAMINA_DURACAO, LAMINA_INTERVALO, LAMINA_JANELA_COMBO,
                       LAMINA_COOLDOWN_COMBO, LAMINA_ALCANCE, LAMINA_ALCANCE_FINAL,
                       LAMINA_ALTURA, DANO_LAMINA, DANO_LAMINA_FINAL,
@@ -135,7 +133,7 @@ class Player:
         self.vida = VIDA_MAXIMA
         self.armadura = 0  # durabilidade da armadura: quantos golpes ela ainda aguenta
         self.armadura_quebrou = False  # vira True quando a armadura acaba, o main mostra o texto
-        self.img_armadura = self._criar_img_armadura()  # placa que aparece no corpo com armadura
+        self.cache_armadura = {}  # contorno e sprite azulado de cada frame, calculados uma vez só
         self.vivo = True
         self.tempo_invencivel = 0
         self.tempo_buffer_pulo = 0
@@ -938,17 +936,6 @@ class Player:
         if self.vivo:
             self.armadura = min(ARMADURA_DURABILIDADE, self.armadura + qtd)
 
-    # monta a imagem da placa UMA vez só (o corpo tem tamanho fixo, então não precisa
-    # refazer todo frame). largura e altura são proporções do rect do player,
-    # então a placa acompanha o corpo. SRCALPHA = a imagem aceita transparência
-    def _criar_img_armadura(self):
-        largura = round(self.rect.width * PROP_ARMADURA_LARGURA)
-        altura = round(self.rect.height * PROP_ARMADURA_ALTURA)
-        img = pg.Surface((largura, altura), pg.SRCALPHA)
-        img.fill((*COR_ARMADURA, ALPHA_ARMADURA))
-        pg.draw.rect(img, COR_ARMADURA_BORDA, img.get_rect(), 1)  # contorno
-        return img
-
     def reviver(self):
         self.vida = self.vida_maxima
         self.armadura = 0  # morrer faz perder a armadura
@@ -1063,11 +1050,23 @@ class Player:
             x = rect_tela.centerx - img.get_width() // 2
             y = rect_tela.bottom - self.pe_y
             tela.blit(img, (x, y))
-            # armadura equipada: placa por cima do tronco, centralizada no corpo
-            if self.armadura > 0:
-                x_placa = rect_tela.centerx - self.img_armadura.get_width() // 2
-                y_placa = rect_tela.top + round(rect_tela.height * PROP_ARMADURA_TOPO)
-                tela.blit(self.img_armadura, (x_placa, y_placa))
+        # armadura equipada: o personagem ganha um contorno azul e um leve tom azulado.
+        # tudo sai do próprio sprite, então se adapta ao corpo em qualquer animação
+        # e também quando ele vira de lado
+        if self.armadura > 0:
+            chave = (self.anim_nome, self.anims[self.anim_nome].indice, self.direcao)
+            if chave not in self.cache_armadura:
+                # a máscara é a silhueta do sprite (onde tem pixel e onde não tem)
+                mascara = pg.mask.from_surface(img)
+                silhueta = mascara.to_surface(setcolor=COR_ARMADURA_BORDA,
+                                              unsetcolor=(0, 0, 0, 0))
+                corpo = img.copy()
+                corpo.fill(TOM_ARMADURA, special_flags=pg.BLEND_RGB_ADD)  # soma o azul
+                self.cache_armadura[chave] = (silhueta, corpo)
+            silhueta, img = self.cache_armadura[chave]  # a imagem agora é a azulada
+            # a silhueta é colada 1 px pra cada lado, por baixo do sprite: sobra o contorno
+            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                tela.blit(silhueta, (x + dx, y + dy))
         if self.lamina_tempo > 0:
             self._desenhar_feixe_lamina(tela, rect_tela)
         if MOSTRAR_HITBOX:

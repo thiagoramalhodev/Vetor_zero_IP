@@ -1,12 +1,25 @@
 import pygame as pg
+from pathlib import Path
 from settings import (COR_HUD_TEXTO, TAM_FONTE_HUD, MARGEM_HUD,
-                      COR_SUCATA, TAM_COLETAVEL, TEMPO_TEXTO, VEL_TEXTO,
-                      TAM_RETRATO, COR_RETRATO, COR_HUD_BORDA, COR_HUD_FUNDO,
-                      LARGURA_BARRA, ALTURA_BARRA_VIDA, ALTURA_BARRA_ARMADURA,
-                      ESPACO_BARRAS, ESPACO_HUD,
+                      COR_SUCATA, TAM_ICONE_HUD, TEMPO_TEXTO, VEL_TEXTO,COR_RETRATO, COR_HUD_FUNDO, ESPACO_HUD,
                       COR_BARRA_VIDA, COR_BARRA_ARMADURA, COR_FAIXA_DANO,
                       TEMPO_ESPERA_FAIXA, VEL_FAIXA_DANO, VIDA_MAXIMA,
-                      LARGURA, ALTURA, TEMPO_AVISO_HABILIDADE, ACRESCIMO_FONTE_CRITICO)
+                      LARGURA, ALTURA, TEMPO_AVISO_HABILIDADE, ACRESCIMO_FONTE_CRITICO, ESPACO_BARRA_VIDA, ESPACO_BARRA_ARMADURA, ESPACO_MOLDURA, TAM_MOLDURA_RETRATO, ALTURA_MOLDURA_BARRA, Y_BARRA_VIDA, Y_BARRA_ARMADURA, Y_ICONE_SUCATA)
+
+
+# pasta onde ficam as imagens do HUD: assets/hud/
+PASTA_HUD = Path(__file__).parent / "assets" / "hud"
+
+# a imagem da sucata é a mesma do item (assets/colecionaveis/)
+PASTA_COLETAVEIS = Path(__file__).parent / "assets" / "colecionaveis"
+
+# carrega uma imagem de uma pasta. se o arquivo não existir devolve None,
+# e o HUD desenha sem a imagem (não quebra o jogo de quem não tem o arquivo)
+def carregar_png(nome, pasta=PASTA_HUD):
+    caminho = pasta / nome
+    if caminho.exists():
+        return pg.image.load(str(caminho)).convert_alpha()
+    return None
 
 # ============================================================
 # HUD: as informações fixas na tela
@@ -18,6 +31,17 @@ class HUD:
         # e criar fonte todo frame deixaria o jogo pesado
         self.fonte = pg.font.Font(None, TAM_FONTE_HUD)
         self.fonte_critico = pg.font.Font(None, TAM_FONTE_HUD + ACRESCIMO_FONTE_CRITICO)
+        # molduras em PNG (carregadas uma vez só, pelo mesmo motivo da fonte)
+        self.img_moldura = carregar_png("moldura.png")
+        self.img_retrato = carregar_png("retrato.png")  # busto do personagem (26x26)
+        self.img_barra_vida = carregar_png("barra-de-vida.png")
+        self.img_barra_armadura = carregar_png("barra-armadura.png")
+        # ícone da sucata: a mesma imagem do item, reduzida pro tamanho do HUD
+        img_sucata = carregar_png("sucata.png", PASTA_COLETAVEIS)
+        self.img_icone_sucata = None
+        if img_sucata:
+            self.img_icone_sucata = pg.transform.scale(
+                img_sucata, (TAM_ICONE_HUD, TAM_ICONE_HUD))
         # a faixa de dano usa uma vida atrasada que vai em direção a vida atual.
         # a vida começa cheia, igual o player
         self.vida_atrasada = VIDA_MAXIMA
@@ -44,59 +68,73 @@ class HUD:
 
     # desenha uma barra (vida ou armadura), sem número, só o tamanho mostra o valor.
     # x, y = canto superior esquerdo | altura muda de uma barra pra outra
+    # espaco = (x, y, largura, altura) da parte vazia, dentro da imagem
     # atrasado = valor da faixa de dano (se não passar, não tem faixa)
-    def _desenhar_barra(self, tela, x, y, altura, atual, maximo, cor, atrasado=None):
+    def _desenhar_barra(self, tela, moldura, x, y, espaco, atual, maximo, cor, atrasado=None):
         if atrasado is None:
             atrasado = atual
 
-        fundo = pg.Rect(x, y, LARGURA_BARRA, altura)
+        # o miolo está em coordenadas da imagem, então somo o x e o y da moldura
+        # pra achar onde ele fica na tela
+        mx, my, largura, altura = espaco
+        fundo = pg.Rect(x + mx, y + my, largura, altura)
 
-        # largura = largura total * (valor / maximo), segurando entre 0 e 1
+        # largura do preenchimento = largura do miolo * (valor / maximo)
         prop_atual = max(0, min(atual / maximo, 1))
         prop_atrasada = max(0, min(atrasado / maximo, 1))
-        preenchimento = pg.Rect(x, y, int(LARGURA_BARRA * prop_atual), altura)
-        faixa = pg.Rect(x, y, int(LARGURA_BARRA * prop_atrasada), altura)
+        larg_atual = round(largura * prop_atual)
+        larg_atrasada = round(largura * prop_atrasada)
+        # se ainda tem vida, a barra mostra pelo menos 1 pixel (senão some antes de morrer)
+        if atual > 0:
+            larg_atual = max(1, larg_atual)
 
-        # ordem importa: fundo, faixa clara, barra por cima (a faixa só
-        # aparece na parte que a barra não cobre) e a borda
+        # a ordem importa: fundo escuro, faixa clara, barra por cima e a moldura
         pg.draw.rect(tela, COR_HUD_FUNDO, fundo)
-        pg.draw.rect(tela, COR_FAIXA_DANO, faixa)
-        pg.draw.rect(tela, cor, preenchimento)
-        pg.draw.rect(tela, COR_HUD_BORDA, fundo, 1)
+        pg.draw.rect(tela, COR_FAIXA_DANO, (fundo.x, fundo.y, larg_atrasada, altura))
+        pg.draw.rect(tela, cor, (fundo.x, fundo.y, larg_atual, altura))
+        if moldura:
+            tela.blit(moldura, (x, y))
 
-    # armadura e armadura_max começam em 0 porque o player ainda não tem armadura.
+    # armadura e armadura_max começam em 0 porque o player pode estar sem armadura.
     # a barra dela só aparece quando tiver
     def draw(self, tela, sucata_total, vida, vida_max, armadura=0, armadura_max=0):
+        x0, y0 = MARGEM_HUD, MARGEM_HUD
 
-        # retrato (quadrado ciano por enquanto, depois vira o PNG do personagem)
-        retrato = pg.Rect(MARGEM_HUD, MARGEM_HUD, TAM_RETRATO, TAM_RETRATO)
-        pg.draw.rect(tela, COR_RETRATO, retrato)
-        pg.draw.rect(tela, COR_HUD_BORDA, retrato, 1)
+        # retrato: a imagem do personagem dentro do miolo da moldura.
+        # sem a imagem, fica o quadrado ciano de antes
+        mx, my, largura, altura = ESPACO_MOLDURA
+        if self.img_retrato:
+            tela.blit(self.img_retrato, (x0 + mx, y0 + my))
+        else:
+            pg.draw.rect(tela, COR_RETRATO, (x0 + mx, y0 + my, largura, altura))
 
-        # as barras e a sucata ficam todas na mesma coluna, do lado do retrato
-        coluna_x = retrato.right + ESPACO_HUD
+        # moldura por cima do retrato (se não tiver essa parte, ela nunca aparece)
+        if self.img_moldura:
+            tela.blit(self.img_moldura, (x0, y0))
 
-        # vida: no topo, alinhada com o topo do retrato
-        self._desenhar_barra(tela, coluna_x, retrato.top, ALTURA_BARRA_VIDA,
-                             vida, vida_max, COR_BARRA_VIDA,
-                             atrasado=self.vida_atrasada)
+        # as barras e a sucata ficam na coluna do lado da moldura
+        coluna_x = x0 + TAM_MOLDURA_RETRATO + ESPACO_HUD
 
-        # armadura: colada embaixo da vida, só se tiver.
+        # vida: o topo da parte visível fica na altura do topo da moldura
+        self._desenhar_barra(tela, self.img_barra_vida, coluna_x, y0 + Y_BARRA_VIDA, ESPACO_BARRA_VIDA, vida, vida_max, COR_BARRA_VIDA,atrasado=self.vida_atrasada)
+
+        # armadura: logo embaixo da vida, só se tiver.
         # como fica embaixo, a vida nunca muda de lugar
         if armadura > 0:
-            armadura_y = retrato.top + ALTURA_BARRA_VIDA + ESPACO_BARRAS
-            self._desenhar_barra(tela, coluna_x, armadura_y,
-                                 ALTURA_BARRA_ARMADURA, armadura, armadura_max,
-                                 COR_BARRA_ARMADURA)
+            self._desenhar_barra(tela, self.img_barra_armadura, coluna_x, y0 + Y_BARRA_ARMADURA, ESPACO_BARRA_ARMADURA, armadura, armadura_max, COR_BARRA_ARMADURA)
 
-        # sucata: terceira linha, com a base alinhada com a base do retrato
-        icone = pg.Rect(coluna_x, retrato.bottom - TAM_COLETAVEL,
-                        TAM_COLETAVEL, TAM_COLETAVEL)
-        pg.draw.rect(tela, COR_SUCATA, icone)
+        # sucata: o ícone termina na mesma altura da base da moldura
+        icone = pg.Rect(coluna_x + 2, y0 + Y_ICONE_SUCATA,
+                        TAM_ICONE_HUD, TAM_ICONE_HUD)
+        if self.img_icone_sucata:
+            tela.blit(self.img_icone_sucata, icone)
+        else:
+            pg.draw.rect(tela, COR_SUCATA, icone)  # sem a imagem, o quadradinho de antes
 
         img_contador = self.fonte.render(f"x {sucata_total}", False, COR_HUD_TEXTO)
         tela.blit(img_contador, (icone.right + ESPACO_HUD,
                                  icone.centery - img_contador.get_height() // 2))
+        
 
     def desenhar_nome_sala(self, tela, nome):
         texto = self.fonte.render(nome, False, COR_HUD_TEXTO)
@@ -107,7 +145,6 @@ class HUD:
         )
 
         pg.draw.rect(tela, COR_HUD_FUNDO, caixa)
-        pg.draw.rect(tela, COR_HUD_BORDA, caixa, 1)
         tela.blit(texto, texto.get_rect(center=caixa.center))
 
 # ============================================================
