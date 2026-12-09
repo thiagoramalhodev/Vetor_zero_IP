@@ -135,8 +135,8 @@ superficies = {
     for nome, sala in salas.items()
 }
 player = Player(56, 215)
-menu = MenuPrincipal("Vetor Zero", ["Jogar", "Sair"])  # cria o menu
-menu_pausa = MenuPrincipal("PAUSA", ["Continuar Jogando", "Sair"])
+menu = MenuPrincipal("Vetor Zero", ["Jogar", "Sair"], logo="logo_vetor_zero.png")  # cria o menu
+menu_pausa = MenuPrincipal("PAUSA", ["Continuar Jogando", "Sair"]) # sem logo
 estado = "menu" # começa no menu
 
 # itens de teste na tela inicial (antecâmara), tudo no chão perto de onde o player nasce.
