@@ -84,8 +84,8 @@ class Armadura(Colecionavel):
 class ItemHabilidade(Colecionavel):
 
     def __init__(self, x, y, habilidade, cor, mensagem, dica):
-        super().__init__(x, y, cor, mensagem)
-        self.rect.size = (TAM_ITEM_HABILIDADE, TAM_ITEM_HABILIDADE)
+        super().__init__(x, y, cor, mensagem, TAM_ITEM_HABILIDADE, TAM_ITEM_HABILIDADE)
+        self.imagem = carregar_imagem(f"{habilidade}.png", 16, 16)
         self.habilidade = habilidade
         self.dica = dica
         self.tempo = 0  # usado só para o item flutuar um pouquinho
@@ -93,21 +93,16 @@ class ItemHabilidade(Colecionavel):
     def update(self, dt):
         self.tempo += dt
 
-    # desenhado com formas simples (sem asset novo): moldura + símbolo
     def draw(self, tela):
         flutua = round(math.sin(self.tempo * 3) * 1.5)
         r = self.rect.move(0, flutua)
-        pg.draw.rect(tela, (20, 25, 35), r)
-        pg.draw.rect(tela, self.cor, r, 1)
-        if self.habilidade == "gancho":
-            # haste + ponta curva do gancho
-            pg.draw.line(tela, self.cor, (r.centerx, r.top + 2), (r.centerx, r.bottom - 4))
-            pg.draw.arc(tela, self.cor, (r.centerx - 5, r.bottom - 7, 6, 5), math.pi, 2 * math.pi)
-        else:
-            # três garras
-            for i in (-3, 0, 3):
-                pg.draw.line(tela, self.cor, (r.centerx + i - 1, r.top + 3),
-                             (r.centerx + i + 1, r.bottom - 3))
+        if self.imagem is None:
+            pg.draw.rect(tela, self.cor, r)
+            return
+
+        # O sprite sobe 2 px para caber acima do pedestal durante a flutuação.
+        destino = self.imagem.get_rect(center=(r.centerx, r.centery - 2))
+        tela.blit(self.imagem, destino)
 
 
 def criar_gancho(x, y):
