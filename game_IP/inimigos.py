@@ -6,7 +6,7 @@ from settings import (GRAVIDADE, LARGURA, ALTURA, VEL_MAX_QUEDA, COR_INIMIGO,
                       LARGURA_BARRA_INIMIGO, ALTURA_BARRA_INIMIGO,
                       OFFSET_BARRA_INIMIGO, COR_BARRA_INIMIGO_FUNDO,
                       COR_BARRA_INIMIGO_VIDA, COR_BARRA_INIMIGO_BORDA, TEMPO_ESPERA_FAIXA_INIMIGO,
-                      VEL_FAIXA_DANO_INIMIGO, COR_CACADOR, VEL_CACADOR)
+                      VEL_FAIXA_DANO_INIMIGO, COR_CACADOR, VEL_CACADOR, COR_KAMIKAZE, VEL_KAMIKAZE)
 import math
 # fila de eventos de dano: (x, y, valor, critico). O main.py esvazia todo frame.
 eventos_dano = []
@@ -342,40 +342,52 @@ class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
 
         self.draw_barra_vida(tela) #barra de vida por cima de tudo
 
-class Bombardeiro(Inimigo):  # voador que persegue o player na horizontal e solta projéteis só para baixo
-    def __init__(self, x, y, vida=4, cadencia=1.8, alcance=240, vel_projetil=VEL_PROJETIL_INIMIGO,
-                 distancia_tiro=400, tolerancia=10, cor=COR_BOMBARDEIRO):
+class Bombardeiro(Inimigo):  # voador que patrulha no ar e avança em investidas contra o player
+    # estados: 'patrulha' -> 'preparando' -> 'investindo' -> 'recuperando' -> 'patrulha'
+    def __init__(self, x, y, vida=4, alcance=240, cooldown_investida=1.6, tempo_preparo=0.6,
+                 vel_investida=380, dist_investida=260, tempo_recuperacao=0.5,
+                 cor=COR_BOMBARDEIRO, **_args_antigos):  # **_args_antigos: aceita parâmetros da versão que soltava bombas
         super().__init__(x, y, largura=24, altura=18, vida=vida, velocidade=VEL_BOMBARDEIRO, cor=cor)
-        self.cadencia = cadencia              # cooldown entre bombas
-        self.alcance = alcance                # distância horizontal para começar a perseguir
-        self.vel_projetil = vel_projetil
-        self.distancia_tiro = distancia_tiro  # até onde a bomba cai antes de sumir
-        self.tolerancia = tolerancia          # margem (px) de alinhamento em x para soltar a bomba
-        self.estado = 'patrulha'              # 'patrulha' <-> 'perseguindo'
-        self.timer = 1.0                      # delay inicial para não atirar logo de cara
-        self.tempo = 0.0                      # relógio da ondulação vertical
-        self.amplitude = 14                   # quanto sobe e desce em relação à altura de spawn (px)
+        self.alcance = alcance                          # distância para notar o player e preparar a investida
+        self.cooldown_investida = cooldown_investida    # espera entre uma investida e outra
+        self.tempo_preparo = tempo_preparo              # tempo parado/tremendo antes de avançar (janela pra reagir)
+        self.vel_investida = vel_investida              # velocidade durante a investida (px/s)
+        self.dist_investida = dist_investida            # distância máxima percorrida na investida (px)
+        self.tempo_recuperacao = tempo_recuperacao      # tempo desacelerando depois da investida
+        self.estado = 'patrulha'
+        self.cooldown = 1.0                             # delay inicial para não atacar logo de cara
+        self.timer = 0.0                                # cronômetro do estado atual
+        self.tempo = 0.0                                # relógio da ondulação vertical
+        self.amplitude = 14                             # quanto sobe e desce em relação à altura de spawn (px)
+        self.dir_investida = pg.Vector2(self.direcao, 0)  # direção da investida (travada no fim do preparo)
+        self.atordoado = False                          # True se bateu numa parede durante a investida
 
-    #movimento sem gravidade, só colide com sólidos e com os limites da sala; atravessa plataformas
+    def _linha_livre(self, player, solidos):  # True se não há sólido entre o bombardeiro e o player
+        inicio = self.rect.center
+        fim = player.rect.center
+        return not any(s.clipline(inicio, fim) for s in solidos)
+
+    #movimento sem gravidade; colide com sólidos e limites da sala; atravessa plataformas
+    #retorna (bateu_em_x, bateu_em_y)
     def mover_voando(self, dt, solidos):
-        bateu_parede = False
+        bx = by = False
 
         #eixo x:
         self.pos.x += self.vel.x * dt
         self.rect.x = round(self.pos.x)
         if self.rect.left <= 0:
             self.rect.left = 0
-            bateu_parede = True
+            bx = True
         elif self.rect.right >= self.largura_mapa:
             self.rect.right = self.largura_mapa
-            bateu_parede = True
+            bx = True
         for s in solidos:
             if self.rect.colliderect(s):
                 if self.vel.x > 0:
                     self.rect.right = s.left
                 elif self.vel.x < 0:
                     self.rect.left = s.right
-                bateu_parede = True
+                bx = True
         self.pos.x = self.rect.x
 
         #eixo y:
@@ -383,88 +395,136 @@ class Bombardeiro(Inimigo):  # voador que persegue o player na horizontal e solt
         self.rect.y = round(self.pos.y)
         if self.rect.top <= 0:
             self.rect.top = 0
+            by = True
         elif self.rect.bottom >= self.altura_mapa:
             self.rect.bottom = self.altura_mapa
+            by = True
         for s in solidos:
             if self.rect.colliderect(s):
                 if self.vel.y > 0:
                     self.rect.bottom = s.top
                 elif self.vel.y < 0:
                     self.rect.top = s.bottom
+                by = True
         self.pos.y = self.rect.y
 
-        return bateu_parede
+        return bx, by
 
     def update(self, dt, solidos, plataformas, player, projeteis):
         self.atualizar_barra_vida(dt)
         self.tempo += dt
-        if self.timer > 0:
-            self.timer -= dt
+        self.timer -= dt
+        if self.cooldown > 0:
+            self.cooldown -= dt
 
-        dx = player.rect.centerx - self.rect.centerx
-        player_abaixo = player.rect.centery > self.rect.centery
-
-        #decisão de estado (a histerese de 1.4x evita alternar rápido na borda do alcance)
-        if abs(dx) <= self.alcance and player_abaixo:
-            self.estado = 'perseguindo'
-        elif abs(dx) > self.alcance * 1.4 or not player_abaixo:
-            self.estado = 'patrulha'
-
-        #velocidade horizontal
-        if self.estado == 'perseguindo':
-            if abs(dx) > self.tolerancia:
-                self.direcao = 1 if dx > 0 else -1
-                self.vel.x = self.direcao * self.velocidade
-            else:
-                self.vel.x = 0 #alinhado com o player: para em cima dele
-        else:
+        #---- define a velocidade de acordo com o estado ----
+        if self.estado == 'patrulha':
             self.vel.x = self.direcao * self.velocidade
+            altura_alvo = self.spawn.y + math.sin(self.tempo * 3) * self.amplitude
+            lim = self.velocidade * 3 #limita a "mola" para o retorno à altura não ficar brusco
+            self.vel.y = max(-lim, min(lim, (altura_alvo - self.pos.y) * 4))
 
-        #velocidade vertical: segue suavemente uma altura-alvo ondulando em torno do spawn
-        altura_alvo = self.spawn.y + math.sin(self.tempo * 3) * self.amplitude
-        self.vel.y = (altura_alvo - self.pos.y) * 4
+        elif self.estado == 'preparando':
+            self.olhar_para(player)
+            if self.timer > self.tempo_preparo * 0.4: #primeiros 60%: a mira ainda acompanha o player
+                self.dir_investida = self.direcao_para(player)
+            self.vel = -self.dir_investida * 50 #recua devagar, como quem toma impulso
 
-        if self.mover_voando(dt, solidos) and self.estado == 'patrulha':
-            self.direcao *= -1 #bateu em parede durante a patrulha: inverte
+        elif self.estado == 'investindo':
+            self.vel = self.dir_investida * self.vel_investida
 
-        #solta a bomba se estiver alinhado, com o player abaixo e o cooldown zerado
-        if self.estado == 'perseguindo' and abs(dx) <= self.tolerancia and self.timer <= 0:
-            self.soltar_bomba(projeteis)
-            self.timer = self.cadencia
+        elif self.estado == 'recuperando':
+            self.vel *= max(0.0, 1 - 6 * dt) #vai freando
+
+        #---- move ----
+        bx, by = self.mover_voando(dt, solidos)
+
+        #---- transições de estado ----
+        if self.estado == 'patrulha':
+            if bx:
+                self.direcao *= -1 #bateu em parede durante a patrulha: inverte
+            if (self.cooldown <= 0 and player.vivo and self.distancia_para(player) <= self.alcance
+                    and self._linha_livre(player, solidos)):
+                self.estado = 'preparando'
+                self.timer = self.tempo_preparo
+                self.dir_investida = self.direcao_para(player)
+
+        elif self.estado == 'preparando':
+            if self.timer <= 0: #direção travada: parte pra cima do player
+                self.estado = 'investindo'
+                self.timer = self.dist_investida / self.vel_investida #duração máxima da investida
+                self.atordoado = False
+
+        elif self.estado == 'investindo':
+            if bx or by or self.timer <= 0:
+                self.atordoado = bx or by #bater em parede deixa ele tonto (janela pra atacar)
+                self.estado = 'recuperando'
+                self.timer = self.tempo_recuperacao * (1.8 if self.atordoado else 1.0)
+
+        elif self.estado == 'recuperando':
+            if self.timer <= 0:
+                self.estado = 'patrulha' #a "mola" da patrulha puxa ele de volta pra altura de spawn
+                self.atordoado = False
+                self.cooldown = self.cooldown_investida
 
         if self.rect.colliderect(player.rect): #contato direto causa dano
             player.receber_dano()
 
-    def soltar_bomba(self, projeteis): #projétil sai da base do inimigo e cai reto para baixo
-        projeteis.append(ProjetilInimigo(self.rect.centerx, self.rect.bottom,
-                                         0, self.vel_projetil, distancia_max=self.distancia_tiro))
-
     def draw(self, tela):
-        cor_atual = (255, 240, 120) if self.estado == 'perseguindo' and 0 < self.timer < 0.2 else self.cor
-        pg.draw.rect(tela, cor_atual, self.rect) #pisca amarelo logo antes de soltar a bomba
+        cor_atual = self.cor
+        rect = self.rect.copy()
+        centro = pg.Vector2(self.rect.center)
+        if self.estado == 'preparando':
+            if self.timer > self.tempo_preparo * 0.4: #ainda mirando: linha curta e fina
+                pg.draw.line(tela, (130, 190, 255), centro, centro + self.dir_investida * 28, 1) #azul claro
+            else: #travado: linha azul mostrando o caminho da investida
+                pg.draw.line(tela, (40, 120, 255), centro, centro + self.dir_investida * self.dist_investida, 2) #azul forte
+        elif self.estado == 'investindo':
+            cor_atual = (255, 120, 60)
+            pg.draw.line(tela, (255, 170, 90), centro, centro - self.dir_investida * 26, 3) #rastro
+        elif self.estado == 'recuperando' and self.atordoado:
+            cor_atual = (150, 150, 150) #tonto
+
+        pg.draw.rect(tela, cor_atual, rect)
         self.draw_barra_vida(tela)
-        
-class Cacador(Inimigo):  # persegue o player no chão e atira só na horizontal, de perto
+
+
+class Cacador(Inimigo):  # persegue o player no chão e atira nas 8 direções (cima, baixo, horizontais e diagonais)
+    #ordem dos ângulos 0°,45°,90°... em coordenadas de tela (y pra baixo):
+    #direita, baixo-direita, baixo, baixo-esquerda, esquerda, cima-esquerda, cima, cima-direita
+    DIRECOES = [(1, 0), (0.7071, 0.7071), (0, 1), (-0.7071, 0.7071),
+                (-1, 0), (-0.7071, -0.7071), (0, -1), (0.7071, -0.7071)]
+
     def __init__(self, x, y, vida=8, velocidade=VEL_CACADOR, cadencia=1.6,
-                 alcance_visao=220, alcance_tiro=130, altura_visao=70, tolerancia_y=30,
+                 alcance_visao=220, alcance_tiro=130, altura_visao=110, tolerancia_angulo=18,
                  tempo_mira=0.35, vel_projetil=VEL_PROJETIL_INIMIGO, cor=COR_CACADOR):
         super().__init__(x, y, largura=20, altura=30, vida=vida, velocidade=velocidade, cor=cor)
-        self.cadencia = cadencia            # cooldown entre disparos
-        self.alcance_visao = alcance_visao  # distância horizontal para notar o player e começar a perseguir
-        self.alcance_tiro = alcance_tiro    # distância máxima para parar e atirar (menor que a do Atirador)
-        self.altura_visao = altura_visao    # diferença máxima de altura para notar/perseguir o player
-        self.tolerancia_y = tolerancia_y    # diferença máxima de altura para atirar (o tiro é reto)
-        self.tempo_mira = tempo_mira        # tempo parado e piscando antes do tiro (janela pra desviar)
+        self.cadencia = cadencia                    # cooldown entre disparos
+        self.alcance_visao = alcance_visao          # distância horizontal para notar o player e perseguir
+        self.alcance_tiro = alcance_tiro            # distância máxima para parar e atirar
+        self.altura_visao = altura_visao            # diferença máxima de altura para notar/perseguir o player
+        self.tolerancia_angulo = tolerancia_angulo  # erro máximo (graus) entre a direção do player e a do tiro; o máximo possível é 22.5
+        self.tempo_mira = tempo_mira                # tempo parado e piscando antes do tiro (janela pra desviar)
         self.vel_projetil = vel_projetil
-        self.estado = 'patrulha'            # 'patrulha' -> 'perseguindo' -> 'mirando' -> 'perseguindo'
-        self.cooldown = 0.8                 # delay inicial para não atirar logo de cara
-        self.timer = 0.0                    # tempo restante da mira
+        self.estado = 'patrulha'                    # 'patrulha' -> 'perseguindo' -> 'mirando' -> 'perseguindo'
+        self.cooldown = 0.8
+        self.timer = 0.0
+        self.dir_mira = pg.Vector2(1, 0)            # direção visual da arma (acompanha o player)
+        self.dir_tiro = pg.Vector2(1, 0)            # direção travada do disparo
 
-    # True se não há sólido entre o caçador e o player (parede bloqueia a visão)
-    def _linha_livre(self, player, solidos):
+    def _linha_livre(self, player, solidos):  # True se não há sólido entre o caçador e o player
         inicio = self.rect.center
         fim = player.rect.center
         return not any(s.clipline(inicio, fim) for s in solidos)
+
+    #calcula a direção (das 8 possíveis) mais próxima do player e o erro em graus em relação a ela
+    def _mira_para(self, player):
+        dx = player.rect.centerx - self.rect.centerx
+        dy = player.rect.centery - self.rect.centery
+        ang = math.degrees(math.atan2(dy, dx))
+        passo = round(ang / 45)
+        erro = abs(ang - passo * 45)
+        return pg.Vector2(self.DIRECOES[passo % 8]), erro
 
     def update(self, dt, solidos, plataformas, player, projeteis):
         self.atualizar_barra_vida(dt)
@@ -473,7 +533,9 @@ class Cacador(Inimigo):  # persegue o player no chão e atira só na horizontal,
 
         dx = player.rect.centerx - self.rect.centerx
         dy = player.rect.centery - self.rect.centery
+        dist = math.hypot(dx, dy)
         linha_livre = self._linha_livre(player, solidos)
+        dir_player, erro = self._mira_para(player)
 
         #decisão de estado (a histerese de 1.4x evita alternar rápido na borda do alcance)
         if self.estado == 'patrulha':
@@ -487,22 +549,33 @@ class Cacador(Inimigo):  # persegue o player no chão e atira só na horizontal,
 
         #comportamento de cada estado
         if self.estado == 'patrulha':
+            self.dir_mira = pg.Vector2(self.direcao, 0)
             if self.no_chao and not self.sensor_chao(solidos, plataformas):
-                self.direcao *= -1 #chegou na beirada: volta
-            self.vel.x = self.direcao * self.velocidade * 0.6 #patrulha mais devagar que a perseguição
+                self.direcao *= -1
+            self.vel.x = self.direcao * self.velocidade * 0.6
         elif self.estado == 'perseguindo':
-            self.olhar_para(player)
-            if abs(dx) <= self.alcance_tiro:
-                self.vel.x = 0 #perto o bastante: para
-                if abs(dy) <= self.tolerancia_y and self.cooldown <= 0 and linha_livre:
-                    self.estado = 'mirando'
-                    self.timer = self.tempo_mira
-            elif self.no_chao and not self.sensor_chao(solidos, plataformas):
+            if abs(dx) > 4: #evita virar de lado à toa quando o player está bem em cima/embaixo
+                self.olhar_para(player)
+            self.dir_mira = dir_player #a arma acompanha o player nas 8 direções
+            tem_chao = (not self.no_chao) or self.sensor_chao(solidos, plataformas)
+            if dist <= self.alcance_tiro:
+                if erro <= self.tolerancia_angulo and linha_livre:
+                    self.vel.x = 0 #alinhado: para e atira
+                    if self.cooldown <= 0:
+                        self.estado = 'mirando'
+                        self.timer = self.tempo_mira
+                        self.dir_tiro = pg.Vector2(dir_player) #trava a direção do tiro
+                elif abs(dx) > 14 and tem_chao:
+                    self.vel.x = self.direcao * self.velocidade #se reposiciona pra alinhar com uma das 8 direções
+                else:
+                    self.vel.x = 0
+            elif not tem_chao:
                 self.vel.x = 0 #não se joga no buraco atrás do player
             else:
                 self.vel.x = self.direcao * self.velocidade
         elif self.estado == 'mirando':
             self.vel.x = 0 #parado, direção travada: o player pode desviar
+            self.dir_mira = self.dir_tiro
             self.timer -= dt
             if self.timer <= 0:
                 self.atirar(projeteis)
@@ -517,19 +590,105 @@ class Cacador(Inimigo):  # persegue o player no chão e atira só na horizontal,
         if self.rect.colliderect(player.rect): #contato direto causa dano
             player.receber_dano()
 
-    def atirar(self, projeteis): #projétil sai da frente do corpo e vai reto na horizontal (vy = 0)
-        origem_x = self.rect.centerx + self.direcao * (self.rect.width // 2 + 2)
-        origem_y = self.rect.centery - 4
-        projeteis.append(ProjetilInimigo(origem_x, origem_y, self.direcao * self.vel_projetil, 0,
+    def atirar(self, projeteis): #projétil sai da ponta da arma na direção travada
+        d = self.dir_tiro
+        origem = pg.Vector2(self.rect.centerx, self.rect.centery - 4) + d * (self.rect.width // 2 + 2)
+        vel = d * self.vel_projetil
+        projeteis.append(ProjetilInimigo(origem.x, origem.y, vel.x, vel.y,
                                          distancia_max=self.alcance_tiro + 80))
 
     def draw(self, tela):
-        if self.estado == 'mirando': #pisca branco/vermelho durante a mira (aviso de tiro iminente)
+        mirando = self.estado == 'mirando'
+        if mirando: #pisca branco/vermelho durante a mira (aviso de tiro iminente)
             cor_atual = (255, 255, 255) if int(self.timer * 20) % 2 == 0 else (255, 70, 70)
         else:
             cor_atual = self.cor
         pg.draw.rect(tela, cor_atual, self.rect)
-        #cano da arma, mostra pra que lado ele está olhando
-        cano_x = self.rect.right if self.direcao == 1 else self.rect.left - 6
-        pg.draw.rect(tela, (30, 30, 30), (cano_x, self.rect.centery - 5, 6, 3))
+
+        #cano da arma: aponta na direção atual (8 direções)
+        centro = pg.Vector2(self.rect.centerx, self.rect.centery - 4)
+        base = centro + self.dir_mira * 4
+        ponta = centro + self.dir_mira * (self.rect.width // 2 + 6)
+        pg.draw.line(tela, (30, 30, 30), base, ponta, 3)
+        self.draw_barra_vida(tela)
+
+class Kamikaze(Inimigo):  # pequeno e rápido: avisa, corre em linha reta até o player e explode
+    # estados: 'patrulha' -> 'alerta' -> 'correndo' -> explode (ou desiste e volta pra 'patrulha')
+    def __init__(self, x, y, vida=2, velocidade=VEL_KAMIKAZE, alcance_visao=200, altura_visao=60,
+                 tempo_alerta=0.35, tempo_pavio=2.5, raio_explosao=40, dano=3, cor=COR_KAMIKAZE):
+        super().__init__(x, y, largura=14, altura=14, vida=vida, velocidade=velocidade, cor=cor)
+        self.alcance_visao = alcance_visao    # distância horizontal para notar o player
+        self.altura_visao = altura_visao      # diferença máxima de altura para notar o player
+        self.tempo_alerta = tempo_alerta      # tempo parado piscando antes de correr (janela pra reagir)
+        self.tempo_pavio = tempo_pavio        # tempo máximo correndo antes de desistir
+        self.raio_explosao = raio_explosao    # alcance do dano da explosão (px)
+        self.dano = dano                      # dano causado ao player na explosão
+        self.estado = 'patrulha'
+        self.cooldown = 0.8                   # delay inicial para não atacar logo de cara
+        self.timer = 0.0
+
+    def _linha_livre(self, player, solidos):  # True se não há sólido entre o kamikaze e o player
+        inicio = self.rect.center
+        fim = player.rect.center
+        return not any(s.clipline(inicio, fim) for s in solidos)
+
+    def explodir(self, player):  # morre e machuca o player se ele estiver dentro do raio
+        self.vivo = False
+        if player.vivo and pg.Vector2(self.rect.center).distance_to(player.rect.center) <= self.raio_explosao:
+            player.receber_dano(self.dano)  
+
+    def update(self, dt, solidos, plataformas, player, projeteis):
+        self.atualizar_barra_vida(dt)
+        self.timer -= dt
+        if self.cooldown > 0:
+            self.cooldown -= dt
+
+        dx = player.rect.centerx - self.rect.centerx
+        dy = player.rect.centery - self.rect.centery
+
+        if self.estado == 'patrulha':
+            if self.no_chao and not self.sensor_chao(solidos, plataformas):
+                self.direcao *= -1
+            self.vel.x = self.direcao * self.velocidade * 0.3  # patrulha lenta
+            if (self.cooldown <= 0 and player.vivo and abs(dx) <= self.alcance_visao
+                    and abs(dy) <= self.altura_visao and self._linha_livre(player, solidos)):
+                self.estado = 'alerta'
+                self.timer = self.tempo_alerta
+
+        elif self.estado == 'alerta':
+            self.vel.x = 0                # parado, piscando
+            self.olhar_para(player)       # a direção que ele está olhando quando o aviso acabar é a que ele trava
+            if self.timer <= 0:
+                self.estado = 'correndo'
+                self.timer = self.tempo_pavio
+
+        elif self.estado == 'correndo':
+            self.vel.x = self.direcao * self.velocidade  # direção travada: dá pra desviar pulando
+            if self.timer <= 0:           # pavio acabou sem acertar: desiste
+                self.estado = 'patrulha'
+                self.cooldown = 1.5
+
+        self.aplicar_gravidade(dt)
+        bateu = self.mover_e_colidir(dt, solidos, plataformas)
+
+        if self.estado == 'correndo' and bateu:  # bateu na parede: explode sozinho
+            self.explodir(player)
+            return
+        if self.rect.colliderect(player.rect):   # contato direto: explode
+            self.explodir(player)
+
+    def draw(self, tela):
+        cor_atual = self.cor
+        rect = self.rect.copy()
+
+        if self.estado == 'alerta':
+            cor_atual = (255, 255, 255) if int(self.timer * 25) % 2 == 0 else (255, 70, 70)  # pisca rápido
+            rect.x += int(self.timer * 80) % 3 - 1  # treme
+            pg.draw.circle(tela, (255, 140, 60), self.rect.center, self.raio_explosao, 1)  # mostra a área da explosão
+        elif self.estado == 'correndo':
+            cor_atual = (255, 120, 60)
+            rastro = pg.Vector2(self.rect.center) - pg.Vector2(self.direcao, 0) * 16
+            pg.draw.line(tela, (255, 170, 90), self.rect.center, rastro, 2)  # rastro de velocidade
+
+        pg.draw.rect(tela, cor_atual, rect)
         self.draw_barra_vida(tela)
