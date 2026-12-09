@@ -1,4 +1,5 @@
 from pathlib import Path
+import math
 import random
 import pygame as pg
 
@@ -15,7 +16,12 @@ from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, VEL_MAX_QUEDA,
                       TAM_TIRO, DANO_TIRO, SOBRECARGA_TIRO, COR_TIRO, COR_TIRO_NUCLEO, TEMPO_IMPACTO,
                       ALCANCE_AUTOMIRA, ANGULO_AUTOMIRA, COR_ALVO_MIRA, ARMADURA_DURABILIDADE, COR_ARMADURA, COR_ARMADURA_BORDA,
                       ALPHA_ARMADURA, PROP_ARMADURA_TOPO, PROP_ARMADURA_ALTURA,
-                      PROP_ARMADURA_LARGURA, CHANCE_CRITICO, MULT_CRITICO)
+                      PROP_ARMADURA_LARGURA, CHANCE_CRITICO, MULT_CRITICO,
+                      LAMINA_DURACAO, LAMINA_INTERVALO, LAMINA_JANELA_COMBO,
+                      LAMINA_COOLDOWN_COMBO, LAMINA_ALCANCE, LAMINA_ALCANCE_FINAL,
+                      LAMINA_ALTURA, DANO_LAMINA, DANO_LAMINA_FINAL,
+                      COR_LAMINA, COR_LAMINA_NUCLEO,
+                      HITSTOP_LAMINA, HITSTOP_LAMINA_FINAL)
 
 # (adicionado por everton para desenhar o player)
 PASTA_PLAYER = Path(__file__).parent / "assets" / "player"
@@ -165,6 +171,20 @@ class Player:
         self.projeteis = []  # balas do player que estão voando
         self.impactos = []  # faiscados de impacto: [posição, tempo restante]
 
+        # ---------------- combate: lâmina ----------------
+        self.lamina_antes = False # um golpe por clique no botão direito
+        self.lamina_clique_evento = False # captura clique direito via evento (funciona em touchpad)
+        self.lamina_combo = 0 # passo atual do combo (0, 1 ou 2; no 3º zera e entra em cooldown)
+        self.lamina_golpe = 1 # qual dos 3 cortes está sendo desenhado e aplicado (1, 2 ou 3)
+        self.lamina_tempo = 0 # tempo restante do golpe ativo e do feixe visual
+        self.lamina_intervalo = 0 # tempo mínimo até poder dar o próximo golpe do combo
+        self.lamina_janela = 0 # tempo restante para continuar o combo antes de resetar
+        self.lamina_cooldown = 0 # tempo de espera maior após completar os 3 golpes
+        self.lamina_buffer = False # guarda clique feito pouco antes do golpe atual acabar
+        self.lamina_direcao = 1 # lado em que o corte atual foi feito
+        self.lamina_acertados = set() # inimigos já atingidos pelo golpe atual
+        self.pedido_hitstop = 0 # duração de hit stop pedida ao main quando um golpe acerta
+
         # animação de corrida (8 frames, vinda do PixelLab) (adicionado por everton para desenhar o player)
         # carrega as animações que existirem na pasta (as que faltam são ignoradas) (adcionado por everton)
         self.anims = {}
@@ -194,6 +214,8 @@ class Player:
                ancoragens=(), agarres=(), inimigos=()):
         if not self.vivo:  # morre cabou ne papi
             self.alvo_mira = None  # morto não mira (some a marcação no inimigo)
+            self.lamina_tempo = 0
+            self.lamina_clique_evento = False
             return
         # teclas
         # identificar pressionamento de tecla e qual tecla foi apertada
@@ -208,12 +230,15 @@ class Player:
         shift = teclas[pg.K_LSHIFT] or teclas[pg.K_RSHIFT]
         tiro = any(teclas[k] for k in TECLAS_TIRO) or pg.mouse.get_pressed()[0]
         recarga = any(teclas[k] for k in TECLAS_RECARGA)
+        lamina = pg.mouse.get_pressed()[2] # botão direito do mouse ataca com a lâmina
 
         espaco_apertou = espaco and not self.pulo_antes
         w_apertou = w and not self.w_antes
         shift_apertou = shift and not self.dash_antes
         tiro_apertou = tiro and not self.tiro_antes
         recarga_apertou = recarga and not self.recarga_antes
+        lamina_apertou = (lamina and not self.lamina_antes) or self.lamina_clique_evento
+        self.lamina_clique_evento = False
         self.pulo_antes = espaco
         self.w_antes = w
         self.dash_antes = shift
@@ -221,6 +246,7 @@ class Player:
             self.e_usado = False  # soltou E: o próximo aperto pode prender de novo
         self.tiro_antes = tiro
         self.recarga_antes = recarga
+        self.lamina_antes = lamina
 
         if self.voando:
             # voo de desenvolvimento: sem gravidade; setas/WASD movem nos dois eixos.
@@ -246,6 +272,17 @@ class Player:
 
         if self.cooldown_tiro > 0:
             self.cooldown_tiro -= dt
+        if self.lamina_tempo > 0:
+            self.lamina_tempo = max(0, self.lamina_tempo - dt)
+        if self.lamina_intervalo > 0:
+            self.lamina_intervalo = max(0, self.lamina_intervalo - dt)
+        if self.lamina_cooldown > 0:
+            self.lamina_cooldown = max(0, self.lamina_cooldown - dt)
+        if self.lamina_janela > 0:
+            self.lamina_janela -= dt
+            if self.lamina_janela <= 0:
+                self.lamina_janela = 0
+                self.lamina_combo = 0 # passou a janela sem atacar, volta pro 1º golpe
         if self.recarregando:
             self.tempo_recarga -= dt
             if self.tempo_recarga <= 0:  # recarga terminou: tambor cheio
@@ -334,7 +371,11 @@ class Player:
         pode_descer = descer and self.no_chao and self.na_plataforma
         pode_pular = pulo and self.tempo_coyote > 0
         pode_pulo_duplo = pulo and not pode_pular and self.pulos_no_ar > 0
-        atacou = pode_atirar  # atirar cancela o dash (e o tiro sai)
+        if lamina_apertou and self.lamina_cooldown <= 0 and self.lamina_intervalo > 0:
+            self.lamina_buffer = True # clicou no fim do golpe, já prepara o próximo do combo
+        pode_lamina = ((lamina_apertou or self.lamina_buffer)
+                       and self.lamina_cooldown <= 0 and self.lamina_intervalo <= 0)
+        atacou = pode_atirar or pode_lamina # atacar cancela o dash
 
         if self.dashando and (pode_descer or pode_pular or pode_pulo_duplo or atacou):
             self.terminar_dash()
@@ -360,6 +401,9 @@ class Player:
         if pode_atirar:
             self.disparar()
 
+        if pode_lamina:
+            self.atacar_lamina()
+
         if (shift_apertou and self.dash_disponivel and self.dash_cooldown <= 0 and not self.dashando):
             # ditar quando é permitido dashar e estabelecer os estados do momento do dash.
             self.dashando = True
@@ -367,6 +411,8 @@ class Player:
             self.dash_disponivel = False
             self.direcao_dash = self.direcao
             self.impulso = False
+            self.lamina_tempo = 0 # dash cancela o corte da lâmina (estilo Dead Cells)
+            self.lamina_buffer = False
 
         if self.dashando:
             # durante o dash, que podera ocorrer no ar, ainda terá efeito da gravidade sobre o player
@@ -394,6 +440,7 @@ class Player:
                     parar_x=self.impulso)
         self._atualizar_apoio(solidos, plataformas)
         self._atualizar_projeteis(dt, solidos, inimigos)
+        self._atualizar_lamina(inimigos)
         self.atualizar_animacao(dt)
 
     def _atualizar_apoio(self, solidos, plataformas):
@@ -441,6 +488,8 @@ class Player:
             self.terminar_dash()
         self.pulando = False
         self.tempo_buffer_pulo = 0
+        self.lamina_tempo = 0
+        self.lamina_buffer = False
         self.tempo_coyote = 0
         # prender no ar devolve o pulo duplo, como tocar o chão
         self.pulos_no_ar = PULOS_NO_AR
@@ -527,7 +576,9 @@ class Player:
             self.terminar_dash()
         self.pulando = False
         self.tempo_buffer_pulo = 0
-        self.pulos_no_ar = PULOS_NO_AR  # agarrar devolve o pulo duplo e o dash
+        self.lamina_tempo = 0
+        self.lamina_buffer = False
+        self.pulos_no_ar = PULOS_NO_AR # agarrar devolve o pulo duplo e o dash
         self.pulou_duplo = False
         self.dash_disponivel = True
 
@@ -646,6 +697,108 @@ class Player:
         for imp in self.impactos:
             imp[1] -= dt
         self.impactos = [imp for imp in self.impactos if imp[1] > 0]
+
+    # ======================= COMBATE: LÂMINA =======================
+
+    # inicia o próximo golpe do combo (1, 2 ou 3)
+    def atacar_lamina(self):
+        self.lamina_buffer = False
+        self.lamina_golpe = self.lamina_combo + 1
+        self.lamina_tempo = LAMINA_DURACAO
+        self.lamina_intervalo = LAMINA_INTERVALO
+        self.lamina_direcao = self.direcao
+        self.lamina_acertados.clear()
+        if self.lamina_golpe >= 3: # terminou a sequência de 3 golpes, espera o cooldown maior
+            self.lamina_combo = 0
+            self.lamina_janela = 0
+            self.lamina_cooldown = LAMINA_COOLDOWN_COMBO
+        else:
+            self.lamina_combo = self.lamina_golpe
+            self.lamina_janela = LAMINA_JANELA_COMBO
+
+    # retângulo de alcance do corte na frente do player
+    def _hitbox_lamina(self):
+        alcance = LAMINA_ALCANCE_FINAL if self.lamina_golpe == 3 else LAMINA_ALCANCE
+        y = self.rect.centery - LAMINA_ALTURA // 2
+        if self.lamina_direcao == 1:
+            return pg.Rect(self.rect.centerx, y, alcance, LAMINA_ALTURA)
+        return pg.Rect(self.rect.centerx - alcance, y, alcance, LAMINA_ALTURA)
+
+    # checa colisão do corte ativo com os inimigos (cada inimigo toma dano 1 vez por golpe)
+    def _atualizar_lamina(self, inimigos):
+        if self.lamina_tempo <= 0:
+            return
+        hitbox = self._hitbox_lamina()
+        dano_base = DANO_LAMINA_FINAL if self.lamina_golpe == 3 else DANO_LAMINA
+        for inimigo in inimigos:
+            if not inimigo.vivo or id(inimigo) in self.lamina_acertados:
+                continue
+            if hitbox.colliderect(inimigo.rect):
+                self.lamina_acertados.add(id(inimigo))
+                critico = random.random() < CHANCE_CRITICO
+                dano = dano_base * MULT_CRITICO if critico else dano_base
+                inimigo.receber_dano(dano, critico)
+                self.impactos.append([pg.Vector2(inimigo.rect.center), TEMPO_IMPACTO])
+                duracao_hitstop = HITSTOP_LAMINA_FINAL if (self.lamina_golpe == 3 or critico) else HITSTOP_LAMINA
+                self.pedido_hitstop = max(self.pedido_hitstop, duracao_hitstop) # trava curta no impacto
+
+    # desenha o feixe azulado da lâmina, variando o formato conforme o golpe (1, 2 ou 3)
+    def _desenhar_feixe_lamina(self, tela, rect_tela):
+        progresso = 1 - self.lamina_tempo / LAMINA_DURACAO
+        alpha_ext = max(0, int(210 * (1 - progresso)))
+        alpha_nuc = max(0, int(255 * (1 - progresso * 0.85)))
+        if alpha_ext <= 0:
+            return
+
+        alcance = LAMINA_ALCANCE_FINAL if self.lamina_golpe == 3 else LAMINA_ALCANCE
+        larg = alcance + 10
+        alt = LAMINA_ALTURA + 10
+        surf = pg.Surface((larg, alt), pg.SRCALPHA)
+        cy = alt // 2
+
+        # monta um arco em meia-lua voltado para a direita (depois espelha se estiver para a esquerda)
+        def desenhar_arco(ang_ini, ang_fim, rx, ry, espessura, desloc_y=0):
+            externo = []
+            interno = []
+            passos = 10
+            for i in range(passos + 1):
+                t = i / passos
+                ang = math.radians(ang_ini + (ang_fim - ang_ini) * t)
+                afila = math.sin(t * math.pi) # pontas finas e centro mais largo
+                ex = 4 + math.cos(ang) * rx
+                ey = cy + desloc_y + math.sin(ang) * ry
+                ix = 4 + math.cos(ang) * max(2, rx - espessura * afila)
+                iy = cy + desloc_y + math.sin(ang) * max(2, ry - espessura * 0.65 * afila)
+                externo.append((ex, ey))
+                interno.append((ix, iy))
+            pg.draw.polygon(surf, (*COR_LAMINA, alpha_ext), externo + interno[::-1])
+            # núcleo mais claro no meio do feixe
+            meio = []
+            for i in range(passos + 1):
+                t = i / passos
+                ang = math.radians(ang_ini + (ang_fim - ang_ini) * t)
+                afila = math.sin(t * math.pi)
+                mx = 4 + math.cos(ang) * (rx - espessura * 0.35 * afila)
+                my = cy + desloc_y + math.sin(ang) * (ry - espessura * 0.25 * afila)
+                meio.append((mx, my))
+            if len(meio) >= 2:
+                pg.draw.lines(surf, (*COR_LAMINA_NUCLEO, alpha_nuc), False, meio, 2)
+
+        if self.lamina_golpe == 1: # 1º golpe: corte diagonal de cima para baixo
+            desenhar_arco(-68, 42, alcance * 0.92, LAMINA_ALTURA * 0.56, 8)
+        elif self.lamina_golpe == 2: # 2º golpe: corte invertido de baixo para cima
+            desenhar_arco(68, -42, alcance * 0.92, LAMINA_ALTURA * 0.56, 8)
+        else: # 3º golpe: feixe horizontal mais amplo com rastro duplo
+            desenhar_arco(-55, 55, alcance * 0.96, LAMINA_ALTURA * 0.62, 11)
+            desenhar_arco(-35, 35, alcance * 0.72, LAMINA_ALTURA * 0.42, 5)
+
+        if self.lamina_direcao == -1:
+            surf = pg.transform.flip(surf, True, False)
+            x = rect_tela.centerx - larg + 4
+        else:
+            x = rect_tela.centerx - 4
+        y = rect_tela.centery - alt // 2
+        tela.blit(surf, (x, y))
 
     # =================================================================
 
@@ -817,6 +970,8 @@ class Player:
         self.tempo_dash = 0
         self.pulando = False
         self.tempo_buffer_pulo = 0
+        self.lamina_tempo = 0
+        self.lamina_buffer = False
 
     def respawn(self):
         self.respawn_pendente = False
@@ -836,12 +991,23 @@ class Player:
         self.pulos_no_ar = PULOS_NO_AR
         self.pulando = False
         self.tempo_buffer_pulo = 0
+        self.lamina_tempo = 0
+        self.lamina_buffer = False
         self.no_chao = False
         self.na_plataforma = False
         # balas não acompanham o player no respawn
         self.projeteis.clear()
         self.impactos.clear()
         self.alvo_mira = None
+        self.lamina_combo = 0
+        self.lamina_tempo = 0
+        self.lamina_intervalo = 0
+        self.lamina_janela = 0
+        self.lamina_cooldown = 0
+        self.lamina_buffer = False
+        self.lamina_clique_evento = False
+        self.lamina_acertados.clear()
+        self.pedido_hitstop = 0
 
     def transladar(self, dx, dy):
         self.pos += (dx, dy)
@@ -887,21 +1053,23 @@ class Player:
             barra.width = round(20 * self.progresso_recarga)
             pg.draw.rect(tela, COR_TIRO, barra)
 
-        # pisca enquanto está invencível depois de levar dano (vem da main)
-        if self.tempo_invencivel > 0 and int(self.tempo_invencivel * 10) % 2 == 0:
-            return
-        img = self.anims[self.anim_nome].imagem
-        if self.direcao == -1:
-            img = pg.transform.flip(img, True, False)
         rect_tela = self.rect.move(deslocamento)
-        x = rect_tela.centerx - img.get_width() // 2
-        y = rect_tela.bottom - self.pe_y
-        tela.blit(img, (x, y))
-        # armadura equipada: placa por cima do tronco, centralizada no corpo
-        if self.armadura > 0:
-            x_placa = rect_tela.centerx - self.img_armadura.get_width() // 2
-            y_placa = rect_tela.top + round(rect_tela.height * PROP_ARMADURA_TOPO)
-            tela.blit(self.img_armadura, (x_placa, y_placa))
+        # pisca enquanto está invencível depois de levar dano (vem da main)
+        piscando_invisivel = self.tempo_invencivel > 0 and int(self.tempo_invencivel * 10) % 2 == 0
+        if not piscando_invisivel:
+            img = self.anims[self.anim_nome].imagem
+            if self.direcao == -1:
+                img = pg.transform.flip(img, True, False)
+            x = rect_tela.centerx - img.get_width() // 2
+            y = rect_tela.bottom - self.pe_y
+            tela.blit(img, (x, y))
+            # armadura equipada: placa por cima do tronco, centralizada no corpo
+            if self.armadura > 0:
+                x_placa = rect_tela.centerx - self.img_armadura.get_width() // 2
+                y_placa = rect_tela.top + round(rect_tela.height * PROP_ARMADURA_TOPO)
+                tela.blit(self.img_armadura, (x_placa, y_placa))
+        if self.lamina_tempo > 0:
+            self._desenhar_feixe_lamina(tela, rect_tela)
         if MOSTRAR_HITBOX:
             cor = COR_PLAYER_DASH if self.dashando else COR_PLAYER
             pg.draw.rect(tela, cor, rect_tela, 1)
