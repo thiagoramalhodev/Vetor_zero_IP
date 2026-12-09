@@ -23,44 +23,39 @@ from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, VEL_MAX_QUEDA,
 
 # (adicionado por everton para desenhar o player)
 PASTA_PLAYER = Path(__file__).parent / "assets" / "player"
-# None = tamanho original; se ficar grande demais, coloque um número, ex.: 48
-ALTURA_SPRITE = None
-# True mostra o retângulo de colisão por cima do sprite (útil para ajustar)
-MOSTRAR_HITBOX = False
+ALTURA_SPRITE = None # aktura do sprite serve so pra remensionar o design do player, fica none pq n queremo agora
+MOSTRAR_HITBOX = False # mostra a hitbox, ajudava na hora de tstar o game.
 
-# nome: (arquivo, nº de frames, fps, repete?)  -> ajuste o nº de frames de cada uma (adicioando por everton)
+# ajusta o numero de frames de cada ação do player (adicioando por everton).
 ANIMACOES = {
-    "idle":   ("idle.png",        6, 6,  True),
-    "run":    ("run.png",         8, 12, True),
-    "jump":   ("jump.png",        4, 10, False),
+    "idle": ("idle.png", 6, 6,  True),
+    "run": ("run.png", 8, 12, True),
+    "jump": ("jump.png", 4, 10, False),
     "double": ("double_jump.png", 6, 14, False),
-    "dash":   ("dash.png",        4, 16, False),
-    "shoot":  ("shoot.png",       4, 14, False),
+    "dash": ("dash.png", 4, 16, False),
+    "shoot": ("shoot.png", 4, 14, False),
 }
 
 # controles do combate (tuplas para facilitar trocar/adicionar teclas)
-TECLAS_TIRO = (pg.K_j,)            # atirar (o botão esquerdo do mouse também atira)
-TECLAS_RECARGA = (pg.K_r,)         # recarregar manualmente
-# a mira não tem tecla: o player atira para o lado que está olhando e a mira automática
-# (estilo Dead Cells) corrige a direção quando tem inimigo na frente, mais alto ou mais baixo
+TECLAS_TIRO = (pg.K_j,) # atirar (o botão esquerdo do mouse também atira)
+TECLAS_RECARGA = (pg.K_r,) # recarregar manualmente mas, o recarregamento tambem é automatico apos acabar as balas.
+# a mira funciona de forma análoga ao jogo Dead Cells, a ideia é que voce atira obrigatoriamente pra o lado em que esta virado
+# a mira ajusta aos inimigos em determinado angulo de escopo que foi definido ao longo do arquivo, a ideia é dificultar mesmo
+# tornar a tarefa de matar inimigos voadores mais dificil.
 
-
-# bala do revólver ultrassônico do Bullseye.
-# além do dano, cada bala carrega uma descarga EMP que enche a "sobrecarga" do inimigo
-# (quando a barra enche, o inimigo fica atordoado e pode ser executado - lógica no inimigos.py)
-# as coordenadas são as da sala atual (as mesmas do player).
+# aqui vai toda a logica dos tiro do jogador, tem implementado as coordenadas de onde saem, o design, o tempo que dura o projetil,
+# velocidade e inclusive teria um algo a mais que seria um amecanica de sobrecarga EMP que enche uma barra de sobrecarga nos robos e quando cheia
+# daria pra executar os robos instantaneamente mas, muito trampo ent n botei ainda pra funcionar no game.
 class ProjetilPlayer:
     def __init__(self, x, y, direcao):
-        self.pos = pg.Vector2(x, y)  # posição exata (float)
-        self.vel = pg.Vector2(direcao) * VEL_TIRO  # direcao é um vetor unitário (reto ou apontando para o alvo da mira automática)
+        self.pos = pg.Vector2(x, y) # posição exata da bala.
+        self.vel = pg.Vector2(direcao) * VEL_TIRO # direcao é um vetor unitário (reto ou apontando para o alvo da mira automática)
         self.rect = pg.Rect(0, 0, TAM_TIRO, TAM_TIRO)
         self.rect.center = (round(x), round(y))
-        self.tempo_vida = TEMPO_VIDA_TIRO  # quando zera a bala some (define o alcance)
-        self.ativo = True  # quando vira False o player remove da lista
+        self.tempo_vida = TEMPO_VIDA_TIRO # tempo de duração da bala
+        self.ativo = True # indica o se rolou tiro ou n
 
-    # move a bala e testa colisões. retorna o ponto de impacto (para o faiscado) ou None.
-    # não tem limite de sala: a bala some pelo tempo de vida ou ao bater em algo
-    # (os sólidos que vêm do mapa.colisoes() já incluem os das salas de cima/baixo).
+    # identifica acertos das balas ao inimigos e serveria para impor limites do tiro nas paredes e afins mas, ainda n botamos isso.
     def update(self, dt, solidos, inimigos):
         self.tempo_vida -= dt
         if self.tempo_vida <= 0:
@@ -70,31 +65,34 @@ class ProjetilPlayer:
         self.pos += self.vel * dt
         self.rect.center = (round(self.pos.x), round(self.pos.y))
 
-        # bateu em parede/chão/teto (plataformas atravessáveis não param a bala)
+        # balas atravessam direto paredes e solidos no geral por enquanto.
         for s in solidos:
             if self.rect.colliderect(s):
                 self.ativo = False
                 return pg.Vector2(self.rect.center)
 
-        # acertou um inimigo
+        # identificação do acerto aos inimigos.
         for inimigo in inimigos:
             if inimigo.vivo and self.rect.colliderect(inimigo.rect):
                 critico = random.random() < CHANCE_CRITICO
                 dano = DANO_TIRO * MULT_CRITICO if critico else DANO_TIRO
                 inimigo.receber_dano(dano, critico)
-                # descarga EMP: só funciona se o inimigo já tiver a barra de sobrecarga implementada
+                # descarga EMP que só funciona se o inimigo já tiver a barra de sobrecarga implementada n sendo o caso então
+                # esse has attribute ainda n rola.
                 if hasattr(inimigo, "receber_sobrecarga"):
                     inimigo.receber_sobrecarga(SOBRECARGA_TIRO)
                 self.ativo = False
                 return pg.Vector2(self.rect.center)
         return None
 
+    # ajusta a camera do jogador ao cenario
     def transladar(self, dx, dy):
         self.pos += (dx, dy)
         self.rect.move_ip(dx, dy)
 
+    # desenha tudo referente ao player na main
     def draw(self, tela, deslocamento=(0, 0)):
-        # rastro curto atrás da bala + núcleo claro (placeholder até ter sprite)
+        # rastro curto atrás da bala com o núcleo claro dela
         pos_tela = self.pos + deslocamento
         rastro = pos_tela - self.vel.normalize() * 7
         pg.draw.line(tela, COR_TIRO, rastro, pos_tela, 2)
@@ -105,7 +103,7 @@ class Player:
     def __init__(self, x, y):
         # coordenada de spawn para ser feito o respawn quando necessario.
         self.spawn = pg.Vector2(x, y)
-        # (retângulo) corpo prótotipo do player para colisão e para referencial.
+        # corpo prótotipo do player para colisão e para referencial e que ja esta com o design.
         self.rect = pg.Rect(x, y, 20, 35)
         # vai ser usado para posição e representa a posição atual
         self.pos = pg.Vector2(x, y)
