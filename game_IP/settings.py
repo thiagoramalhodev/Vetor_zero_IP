@@ -152,12 +152,8 @@ LARGURA_ITEM_ARMADURA = 16
 ALTURA_ITEM_ARMADURA = 16
 
 # armadura equipada no corpo do player. as medidas são proporções do rect do player
-# (20x35), ajustadas pro tronco do sprite: do lenço até o cinto
-COR_ARMADURA_BORDA = (190, 225, 255)  # contorno clarinho da placa
-ALPHA_ARMADURA = 170                  # 0 = invisível, 255 = tampa o sprite todo
-PROP_ARMADURA_TOPO = 0.10             # onde a placa começa (10% da altura, a partir do topo)
-PROP_ARMADURA_ALTURA = 0.45           # quanto do corpo ela cobre (45% da altura)
-PROP_ARMADURA_LARGURA = 0.60          # largura da placa (60% da largura do corpo)
+COR_ARMADURA_BORDA = (90, 200, 255)  # cor do contorno em volta do personagem armado
+TOM_ARMADURA = (0, 25, 60, 0)        # leve tom azul no sprite (R, G, B, 0). pra desligar: (0, 0, 0, 0)
 
 # Itens de habilidade (coletados uma vez por partida)
 TAM_ITEM_HABILIDADE = 12
@@ -192,6 +188,11 @@ COR_BARRA_ARMADURA = (60, 140, 255)
 COR_FAIXA_DANO = (255, 220, 200)  # cor clara para a faixa de dano
 TEMPO_ESPERA_FAIXA = 0.5          # define quanto tempo a faixa fica parada antes de descer (s)
 VEL_FAIXA_DANO = 30               # define a velocidade a qual ela desce (pontos de vida por segundo)
+
+# alinhamento vertical do bloco do HUD (em px, contados a partir do topo da moldura do retrato)
+Y_BARRA_VIDA = -2      # a imagem da vida sobe 2 px, porque as 2 primeiras linhas dela são vazias
+Y_BARRA_ARMADURA = 13  # a armadura começa logo depois da vida, com 2 px de espaço
+Y_ICONE_SUCATA = 30    # o ícone termina na base da moldura (30 + 16 = 46)
 
 # HUD com as molduras em PNG (assets/hud/)
 # espaco = a parte vazia de cada moldura, em (x, y, largura, altura) dentro da imagem.

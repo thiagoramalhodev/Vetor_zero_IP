@@ -4,7 +4,7 @@ from settings import (COR_HUD_TEXTO, TAM_FONTE_HUD, MARGEM_HUD,
                       COR_SUCATA, TAM_ICONE_HUD, TEMPO_TEXTO, VEL_TEXTO,COR_RETRATO, COR_HUD_FUNDO, ESPACO_HUD,
                       COR_BARRA_VIDA, COR_BARRA_ARMADURA, COR_FAIXA_DANO,
                       TEMPO_ESPERA_FAIXA, VEL_FAIXA_DANO, VIDA_MAXIMA,
-                      LARGURA, ALTURA, TEMPO_AVISO_HABILIDADE, ACRESCIMO_FONTE_CRITICO, ESPACO_BARRA_VIDA, ESPACO_BARRA_ARMADURA, ESPACO_MOLDURA, TAM_MOLDURA_RETRATO, ALTURA_MOLDURA_BARRA)
+                      LARGURA, ALTURA, TEMPO_AVISO_HABILIDADE, ACRESCIMO_FONTE_CRITICO, ESPACO_BARRA_VIDA, ESPACO_BARRA_ARMADURA, ESPACO_MOLDURA, TAM_MOLDURA_RETRATO, ALTURA_MOLDURA_BARRA, Y_BARRA_VIDA, Y_BARRA_ARMADURA, Y_ICONE_SUCATA)
 
 
 # pasta onde ficam as imagens do HUD: assets/hud/
@@ -19,6 +19,7 @@ def carregar_png(nome, pasta=PASTA_HUD):
     caminho = pasta / nome
     if caminho.exists():
         return pg.image.load(str(caminho)).convert_alpha()
+    print(f"[HUD] imagem não encontrada: {caminho}")  # aparece no terminal
     return None
 
 # ============================================================
@@ -108,24 +109,23 @@ class HUD:
         else:
             pg.draw.rect(tela, COR_RETRATO, (x0 + mx, y0 + my, largura, altura))
 
+        # moldura por cima do retrato (se não tiver essa parte, ela nunca aparece)
+        if self.img_moldura:
+            tela.blit(self.img_moldura, (x0, y0))
+
         # as barras e a sucata ficam na coluna do lado da moldura
         coluna_x = x0 + TAM_MOLDURA_RETRATO + ESPACO_HUD
 
-        # vida: no topo, alinhada com o topo da moldura
-        self._desenhar_barra(tela, self.img_barra_vida, coluna_x, y0,
-                             ESPACO_BARRA_VIDA, vida, vida_max, COR_BARRA_VIDA,
-                             atrasado=self.vida_atrasada)
+        # vida: o topo da parte visível fica na altura do topo da moldura
+        self._desenhar_barra(tela, self.img_barra_vida, coluna_x, y0 + Y_BARRA_VIDA, ESPACO_BARRA_VIDA, vida, vida_max, COR_BARRA_VIDA,atrasado=self.vida_atrasada)
 
         # armadura: logo embaixo da vida, só se tiver.
         # como fica embaixo, a vida nunca muda de lugar
         if armadura > 0:
-            self._desenhar_barra(tela, self.img_barra_armadura, coluna_x,
-                                 y0 + ALTURA_MOLDURA_BARRA,
-                                 ESPACO_BARRA_ARMADURA, armadura, armadura_max,
-                                 COR_BARRA_ARMADURA)
+            self._desenhar_barra(tela, self.img_barra_armadura, coluna_x, y0 + Y_BARRA_ARMADURA, ESPACO_BARRA_ARMADURA, armadura, armadura_max, COR_BARRA_ARMADURA)
 
-        # sucata: na terceira linha da coluna, embaixo das duas barras
-        icone = pg.Rect(coluna_x + 2, y0 + 2 * ALTURA_MOLDURA_BARRA,
+        # sucata: o ícone termina na mesma altura da base da moldura
+        icone = pg.Rect(coluna_x + 2, y0 + Y_ICONE_SUCATA,
                         TAM_ICONE_HUD, TAM_ICONE_HUD)
         if self.img_icone_sucata:
             tela.blit(self.img_icone_sucata, icone)
