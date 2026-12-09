@@ -173,6 +173,7 @@ class Player:
 
         # ---------------- combate: lâmina ----------------
         self.lamina_antes = False # um golpe por clique no botão direito
+        self.lamina_clique_evento = False # captura clique direito via evento (funciona em touchpad)
         self.lamina_combo = 0 # passo atual do combo (0, 1 ou 2; no 3º zera e entra em cooldown)
         self.lamina_golpe = 1 # qual dos 3 cortes está sendo desenhado e aplicado (1, 2 ou 3)
         self.lamina_tempo = 0 # tempo restante do golpe ativo e do feixe visual
@@ -214,6 +215,7 @@ class Player:
         if not self.vivo:  # morre cabou ne papi
             self.alvo_mira = None  # morto não mira (some a marcação no inimigo)
             self.lamina_tempo = 0
+            self.lamina_clique_evento = False
             return
         # teclas
         # identificar pressionamento de tecla e qual tecla foi apertada
@@ -235,7 +237,8 @@ class Player:
         shift_apertou = shift and not self.dash_antes
         tiro_apertou = tiro and not self.tiro_antes
         recarga_apertou = recarga and not self.recarga_antes
-        lamina_apertou = lamina and not self.lamina_antes
+        lamina_apertou = (lamina and not self.lamina_antes) or self.lamina_clique_evento
+        self.lamina_clique_evento = False
         self.pulo_antes = espaco
         self.w_antes = w
         self.dash_antes = shift
@@ -1002,6 +1005,7 @@ class Player:
         self.lamina_janela = 0
         self.lamina_cooldown = 0
         self.lamina_buffer = False
+        self.lamina_clique_evento = False
         self.lamina_acertados.clear()
         self.pedido_hitstop = 0
 
@@ -1049,21 +1053,21 @@ class Player:
             barra.width = round(20 * self.progresso_recarga)
             pg.draw.rect(tela, COR_TIRO, barra)
 
-        # pisca enquanto está invencível depois de levar dano (vem da main)
-        if self.tempo_invencivel > 0 and int(self.tempo_invencivel * 10) % 2 == 0:
-            return
-        img = self.anims[self.anim_nome].imagem
-        if self.direcao == -1:
-            img = pg.transform.flip(img, True, False)
         rect_tela = self.rect.move(deslocamento)
-        x = rect_tela.centerx - img.get_width() // 2
-        y = rect_tela.bottom - self.pe_y
-        tela.blit(img, (x, y))
-        # armadura equipada: placa por cima do tronco, centralizada no corpo
-        if self.armadura > 0:
-            x_placa = rect_tela.centerx - self.img_armadura.get_width() // 2
-            y_placa = rect_tela.top + round(rect_tela.height * PROP_ARMADURA_TOPO)
-            tela.blit(self.img_armadura, (x_placa, y_placa))
+        # pisca enquanto está invencível depois de levar dano (vem da main)
+        piscando_invisivel = self.tempo_invencivel > 0 and int(self.tempo_invencivel * 10) % 2 == 0
+        if not piscando_invisivel:
+            img = self.anims[self.anim_nome].imagem
+            if self.direcao == -1:
+                img = pg.transform.flip(img, True, False)
+            x = rect_tela.centerx - img.get_width() // 2
+            y = rect_tela.bottom - self.pe_y
+            tela.blit(img, (x, y))
+            # armadura equipada: placa por cima do tronco, centralizada no corpo
+            if self.armadura > 0:
+                x_placa = rect_tela.centerx - self.img_armadura.get_width() // 2
+                y_placa = rect_tela.top + round(rect_tela.height * PROP_ARMADURA_TOPO)
+                tela.blit(self.img_armadura, (x_placa, y_placa))
         if self.lamina_tempo > 0:
             self._desenhar_feixe_lamina(tela, rect_tela)
         if MOSTRAR_HITBOX:
