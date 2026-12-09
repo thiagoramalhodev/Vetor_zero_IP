@@ -5,21 +5,32 @@ PASTA = os.path.dirname(os.path.abspath(__file__))
 
 
 class MenuPrincipal:
-    def __init__(self, titulo, opcoes):
+    def __init__(self, titulo, opcoes, logo=None):
         self.titulo = titulo
         self.opcoes = opcoes
         self.indice = 0  # vai indicar a posição selicionada
         self.fonte_titulo = pg.font.Font(None, 64)
         self.fonte_opcao = pg.font.Font(None, 32)
+
+        self.logo = None
+        if logo:
+            caminho_logo = os.path.join(PASTA, "assets", logo)
+            if os.path.isfile(caminho_logo): # evita travar se o png ainda nao estiver em assets/
+                self.logo = pg.image.load(caminho_logo).convert_alpha()
+
         self.frames = []
         pasta_frames = os.path.join(PASTA, "assets", "fundo_animado")
-        for i in range(48):
-            caminho = os.path.join(pasta_frames, f"frame_{i:02d}.png")
-            self.frames.append(pg.image.load(caminho).convert())
+        nomes = sorted(n for n in os.listdir(pasta_frames)
+                       if n.startswith("frame_") and n.endswith(".png"))
+        for nome in nomes:
+            img = pg.image.load(os.path.join(pasta_frames, nome)).convert()
+            if img.get_size() != (LARGURA, ALTURA):
+                img = pg.transform.scale(img, (LARGURA, ALTURA))
+            self.frames.append(img)
 
         self.frame_atual = 0
         self.ultima_troca = pg.time.get_ticks()
-        self.intervalo = 80
+        self.intervalo = 80 # ms por quadro (mantido para os 48 quadros atuais)
     # desenha o menu na tela
 
     def draw(self, tela):
@@ -28,12 +39,12 @@ class MenuPrincipal:
             self.frame_atual = (self.frame_atual + 1) % len(self.frames)
             self.ultima_troca = agora
 
-        fundo = pg.transform.scale(
-            self.frames[self.frame_atual], (LARGURA, ALTURA))
-        tela.blit(fundo, (0, 0))
-
-        titulo = self.fonte_titulo.render(self.titulo, True, COR_TITULO)
-        tela.blit(titulo, titulo.get_rect(center=(LARGURA//2, 80)))
+        tela.blit(self.frames[self.frame_atual], (0, 0))
+        if self.logo:
+            tela.blit(self.logo, ((LARGURA - self.logo.get_width()) // 2, 59))
+        else:
+            titulo = self.fonte_titulo.render(self.titulo, True, COR_TITULO)
+            tela.blit(titulo, titulo.get_rect(center=(LARGURA // 2, 80)))
 
         for i, texto in enumerate(self.opcoes):
             cor = COR_SELECIONADO if i == self.indice else COR_TEXTO
