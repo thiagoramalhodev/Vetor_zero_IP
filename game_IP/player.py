@@ -19,7 +19,7 @@ from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, VEL_MAX_QUEDA,
                       LAMINA_COOLDOWN_COMBO, LAMINA_ALCANCE, LAMINA_ALCANCE_FINAL,
                       LAMINA_ALTURA, DANO_LAMINA, DANO_LAMINA_FINAL,
                       COR_LAMINA, COR_LAMINA_NUCLEO,
-                      HITSTOP_LAMINA, HITSTOP_LAMINA_FINAL)
+                      HITSTOP_LAMINA, HITSTOP_LAMINA_FINAL, PROP_ARMADURA_TOPO)
 
 # (adicionado por everton para desenhar o player)
 PASTA_PLAYER = Path(__file__).parent / "assets" / "player"
@@ -28,9 +28,21 @@ ALTURA_SPRITE = None
 # True mostra o retângulo de colisão por cima do sprite (útil para ajustar)
 MOSTRAR_HITBOX = False
 
-# nome: (arquivo, nº de frames, fps, repete?)  -> ajuste o nº de frames de cada uma (adicioando por everton)
+# animações geradas em escala diferente da corrida: nome -> fator de redução
+ESCALAS = {"idle": 0.75}
+
+
+def escalar(frames, fator):
+    # reduz todos os frames pelo mesmo fator (sem suavizar, para manter o pixel art nítido)
+    if fator == 1:
+        return frames
+    return [pg.transform.scale(f, (round(f.get_width() * fator), round(f.get_height() * fator)))
+            for f in frames]
+
+
+# nome: (arquivo, nº de frames, fps, repete?)  -> ajsuste o nº de frames de cada uma (adicioando por everton)
 ANIMACOES = {
-    "idle":   ("idle.png",        6, 6,  True),
+    "idle":   ("idle.png",        8, 8,  True),
     "run":    ("run.png",         8, 12, True),
     "jump":   ("jump.png",        4, 10, False),
     "double": ("double_jump.png", 6, 14, False),
@@ -39,7 +51,8 @@ ANIMACOES = {
 }
 
 # controles do combate (tuplas para facilitar trocar/adicionar teclas)
-TECLAS_TIRO = (pg.K_j,)            # atirar (o botão esquerdo do mouse também atira)
+# atirar (o botão esquerdo do mouse também atira)
+TECLAS_TIRO = (pg.K_j,)
 TECLAS_RECARGA = (pg.K_r,)         # recarregar manualmente
 # a mira não tem tecla: o player atira para o lado que está olhando e a mira automática
 # (estilo Dead Cells) corrige a direção quando tem inimigo na frente, mais alto ou mais baixo
@@ -52,10 +65,12 @@ TECLAS_RECARGA = (pg.K_r,)         # recarregar manualmente
 class ProjetilPlayer:
     def __init__(self, x, y, direcao):
         self.pos = pg.Vector2(x, y)  # posição exata (float)
-        self.vel = pg.Vector2(direcao) * VEL_TIRO  # direcao é um vetor unitário (reto ou apontando para o alvo da mira automática)
+        # direcao é um vetor unitário (reto ou apontando para o alvo da mira automática)
+        self.vel = pg.Vector2(direcao) * VEL_TIRO
         self.rect = pg.Rect(0, 0, TAM_TIRO, TAM_TIRO)
         self.rect.center = (round(x), round(y))
-        self.tempo_vida = TEMPO_VIDA_TIRO  # quando zera a bala some (define o alcance)
+        # quando zera a bala some (define o alcance)
+        self.tempo_vida = TEMPO_VIDA_TIRO
         self.ativo = True  # quando vira False o player remove da lista
 
     # move a bala e testa colisões. retorna o ponto de impacto (para o faiscado) ou None.
@@ -98,7 +113,8 @@ class ProjetilPlayer:
         pos_tela = self.pos + deslocamento
         rastro = pos_tela - self.vel.normalize() * 7
         pg.draw.line(tela, COR_TIRO, rastro, pos_tela, 2)
-        pg.draw.rect(tela, COR_TIRO_NUCLEO, self.rect.move(deslocamento).inflate(-1, -1))
+        pg.draw.rect(tela, COR_TIRO_NUCLEO, self.rect.move(
+            deslocamento).inflate(-1, -1))
 
 
 class Player:
@@ -132,12 +148,20 @@ class Player:
         self.vida_maxima = VIDA_MAXIMA
         self.vida = VIDA_MAXIMA
         self.armadura = 0  # durabilidade da armadura: quantos golpes ela ainda aguenta
-        self.armadura_quebrou = False  # vira True quando a armadura acaba, o main mostra o texto
-        self.cache_armadura = {}  # contorno e sprite azulado de cada frame, calculados uma vez só
+
+        # vira True quando a armadura acaba, o main mostra o texto
+        self.armadura_quebrou = False
+        # contorno e sprite azulado de cada frame, calculados uma vez só
+        # self.cache_armadura = {}
+        # placa que aparece no corpo com armadura
+        self.img_armadura = self._criar_img_armadura()
+
+        self.vivo = True
         self.vivo = True
         self.tempo_invencivel = 0
         self.tempo_buffer_pulo = 0
-        self.respawn_pendente = False  # o main.py faz o respawn (e troca de sala, se precisar)
+        # o main.py faz o respawn (e troca de sala, se precisar)
+        self.respawn_pendente = False
         self.voando = False  # voo de desenvolvimento (tecla 0, só com --dev)
 
         # habilidades liberadas pelos itens (valem a partida inteira, inclusive
@@ -158,7 +182,8 @@ class Player:
 
         # ---------------- combate: revólver ----------------
         self.mira = pg.Vector2(1, 0)  # direção do tiro (vetor unitário)
-        self.alvo_mira = None  # inimigo em que a mira automática travou (ou None)
+        # inimigo em que a mira automática travou (ou None)
+        self.alvo_mira = None
         self.municao_max = MUNICAO_MAX
         self.municao = MUNICAO_MAX
         self.recarregando = False
@@ -170,18 +195,21 @@ class Player:
         self.impactos = []  # faiscados de impacto: [posição, tempo restante]
 
         # ---------------- combate: lâmina ----------------
-        self.lamina_antes = False # um golpe por clique no botão direito
-        self.lamina_clique_evento = False # captura clique direito via evento (funciona em touchpad)
-        self.lamina_combo = 0 # passo atual do combo (0, 1 ou 2; no 3º zera e entra em cooldown)
-        self.lamina_golpe = 1 # qual dos 3 cortes está sendo desenhado e aplicado (1, 2 ou 3)
-        self.lamina_tempo = 0 # tempo restante do golpe ativo e do feixe visual
-        self.lamina_intervalo = 0 # tempo mínimo até poder dar o próximo golpe do combo
-        self.lamina_janela = 0 # tempo restante para continuar o combo antes de resetar
-        self.lamina_cooldown = 0 # tempo de espera maior após completar os 3 golpes
-        self.lamina_buffer = False # guarda clique feito pouco antes do golpe atual acabar
-        self.lamina_direcao = 1 # lado em que o corte atual foi feito
-        self.lamina_acertados = set() # inimigos já atingidos pelo golpe atual
-        self.pedido_hitstop = 0 # duração de hit stop pedida ao main quando um golpe acerta
+        self.lamina_antes = False  # um golpe por clique no botão direito
+        # captura clique direito via evento (funciona em touchpad)
+        self.lamina_clique_evento = False
+        # passo atual do combo (0, 1 ou 2; no 3º zera e entra em cooldown)
+        self.lamina_combo = 0
+        # qual dos 3 cortes está sendo desenhado e aplicado (1, 2 ou 3)
+        self.lamina_golpe = 1
+        self.lamina_tempo = 0  # tempo restante do golpe ativo e do feixe visual
+        self.lamina_intervalo = 0  # tempo mínimo até poder dar o próximo golpe do combo
+        self.lamina_janela = 0  # tempo restante para continuar o combo antes de resetar
+        self.lamina_cooldown = 0  # tempo de espera maior após completar os 3 golpes
+        self.lamina_buffer = False  # guarda clique feito pouco antes do golpe atual acabar
+        self.lamina_direcao = 1  # lado em que o corte atual foi feito
+        self.lamina_acertados = set()  # inimigos já atingidos pelo golpe atual
+        self.pedido_hitstop = 0  # duração de hit stop pedida ao main quando um golpe acerta
 
         # animação de corrida (8 frames, vinda do PixelLab) (adicionado por everton para desenhar o player)
         # carrega as animações que existirem na pasta (as que faltam são ignoradas) (adcionado por everton)
@@ -191,19 +219,28 @@ class Player:
             if not caminho.exists():
                 continue
             frames = load_strip(str(caminho), n)
+            frames = escalar(frames, ESCALAS.get(nome, 1))
             if ALTURA_SPRITE:
                 frames = [pg.transform.scale(
                     f, (round(f.get_width() * ALTURA_SPRITE / f.get_height()), ALTURA_SPRITE))
                     for f in frames]
             self.anims[nome] = Animation(frames, fps=fps, loop=loop)
+            # versões para a esquerda (opcional): mesmo nome com sufixo _esq, ex.: idle_esq.png
+        self.frames_esq = {}
+        for nome, (arquivo, n, fps, loop) in ANIMACOES.items():
+            caminho = PASTA_PLAYER / arquivo.replace(".png", "_esq.png")
+            if nome in self.anims and caminho.exists():
+                self.frames_esq[nome] = escalar(load_strip(
+                    str(caminho), n), ESCALAS.get(nome, 1))
         self.anim_nome = "run"           # animação que está tocando agora
         self.pulou_duplo = False         # para escolher a animação de pulo duplo
         self.tempo_tiro = 0              # tempo restante da animação de tiro
         # linha dos pés dentro da imagem (usa a corrida como referência)
-        self.pe_y = max(f.get_bounding_rect().bottom for f in self.anims["run"].frames)
+        self.pe_ys = {nome: max(f.get_bounding_rect().bottom for f in a.frames)
+                      for nome, a in self.anims.items()}
 
     # limite_esq/limite_dir: até onde o player pode andar na horizontal.
-    # por padrão é a tela, mas a sala atual pode passar a sua própria largura.
+    # por padrão é a tela, mas a sala atual pode passar a sua própria largura.y = self.rect.bottom - self.pe_y
     # a queda para fora da sala é tratada no main.py, que sabe voltar para a sala do spawn.
     # ancoragens: pontos (x, y) das argolas da sala atual (para o gancho).
     # agarres: retângulos das paredes marcadas alcançáveis (para as garras).
@@ -211,7 +248,8 @@ class Player:
     def update(self, dt, solidos, plataformas, limite_esq=0, limite_dir=LARGURA,
                ancoragens=(), agarres=(), inimigos=()):
         if not self.vivo:  # morre cabou ne papi
-            self.alvo_mira = None  # morto não mira (some a marcação no inimigo)
+            # morto não mira (some a marcação no inimigo)
+            self.alvo_mira = None
             self.lamina_tempo = 0
             self.lamina_clique_evento = False
             return
@@ -228,14 +266,16 @@ class Player:
         shift = teclas[pg.K_LSHIFT] or teclas[pg.K_RSHIFT]
         tiro = any(teclas[k] for k in TECLAS_TIRO) or pg.mouse.get_pressed()[0]
         recarga = any(teclas[k] for k in TECLAS_RECARGA)
-        lamina = pg.mouse.get_pressed()[2] # botão direito do mouse ataca com a lâmina
+        # botão direito do mouse ataca com a lâmina
+        lamina = pg.mouse.get_pressed()[2]
 
         espaco_apertou = espaco and not self.pulo_antes
         w_apertou = w and not self.w_antes
         shift_apertou = shift and not self.dash_antes
         tiro_apertou = tiro and not self.tiro_antes
         recarga_apertou = recarga and not self.recarga_antes
-        lamina_apertou = (lamina and not self.lamina_antes) or self.lamina_clique_evento
+        lamina_apertou = (
+            lamina and not self.lamina_antes) or self.lamina_clique_evento
         self.lamina_clique_evento = False
         self.pulo_antes = espaco
         self.w_antes = w
@@ -256,7 +296,8 @@ class Player:
                 self.direcao = 1 if direita else -1
             self._mover(dt, solidos, (), limite_esq, limite_dir)
             self.no_chao = self.na_plataforma = False
-            self._atualizar_projeteis(dt, solidos, inimigos)  # balas já disparadas continuam voando
+            # balas já disparadas continuam voando
+            self._atualizar_projeteis(dt, solidos, inimigos)
             self.atualizar_animacao(dt)
             return
 
@@ -280,7 +321,7 @@ class Player:
             self.lamina_janela -= dt
             if self.lamina_janela <= 0:
                 self.lamina_janela = 0
-                self.lamina_combo = 0 # passou a janela sem atacar, volta pro 1º golpe
+                self.lamina_combo = 0  # passou a janela sem atacar, volta pro 1º golpe
         if self.recarregando:
             self.tempo_recarga -= dt
             if self.tempo_recarga <= 0:  # recarga terminou: tambor cheio
@@ -370,10 +411,10 @@ class Player:
         pode_pular = pulo and self.tempo_coyote > 0
         pode_pulo_duplo = pulo and not pode_pular and self.pulos_no_ar > 0
         if lamina_apertou and self.lamina_cooldown <= 0 and self.lamina_intervalo > 0:
-            self.lamina_buffer = True # clicou no fim do golpe, já prepara o próximo do combo
+            self.lamina_buffer = True  # clicou no fim do golpe, já prepara o próximo do combo
         pode_lamina = ((lamina_apertou or self.lamina_buffer)
                        and self.lamina_cooldown <= 0 and self.lamina_intervalo <= 0)
-        atacou = pode_atirar or pode_lamina # atacar cancela o dash
+        atacou = pode_atirar or pode_lamina  # atacar cancela o dash
 
         if self.dashando and (pode_descer or pode_pular or pode_pulo_duplo or atacou):
             self.terminar_dash()
@@ -409,7 +450,8 @@ class Player:
             self.dash_disponivel = False
             self.direcao_dash = self.direcao
             self.impulso = False
-            self.lamina_tempo = 0 # dash cancela o corte da lâmina (estilo Dead Cells)
+            # dash cancela o corte da lâmina (estilo Dead Cells)
+            self.lamina_tempo = 0
             self.lamina_buffer = False
 
         if self.dashando:
@@ -481,7 +523,8 @@ class Player:
         self.e_usado = True
         self.agarrado = 0
         self.impulso = False
-        self.comprimento_corda = max(CORDA_MIN, self._centro().distance_to(self.gancho))
+        self.comprimento_corda = max(
+            CORDA_MIN, self._centro().distance_to(self.gancho))
         if self.dashando:
             self.terminar_dash()
         self.pulando = False
@@ -536,7 +579,8 @@ class Player:
         # move respeitando as colisões; batidas zeram o eixo da batida
         velocidade = pg.Vector2(self.vel)
         self.vel = deslocamento / dt
-        self._mover(dt, solidos, plataformas, limite_esq, limite_dir, parar_x=True)
+        self._mover(dt, solidos, plataformas,
+                    limite_esq, limite_dir, parar_x=True)
         if self.vel.x == 0 and deslocamento.x != 0:
             velocidade.x = 0
         if self.vel.y == 0 and deslocamento.y != 0:
@@ -576,7 +620,7 @@ class Player:
         self.tempo_buffer_pulo = 0
         self.lamina_tempo = 0
         self.lamina_buffer = False
-        self.pulos_no_ar = PULOS_NO_AR # agarrar devolve o pulo duplo e o dash
+        self.pulos_no_ar = PULOS_NO_AR  # agarrar devolve o pulo duplo e o dash
         self.pulou_duplo = False
         self.dash_disponivel = True
 
@@ -635,7 +679,8 @@ class Player:
                 continue
             if not self._linha_livre(boca, alvo, solidos):
                 continue
-            nota = distancia * (1 + angulo / ANGULO_AUTOMIRA)  # menor nota = alvo melhor
+            # menor nota = alvo melhor
+            nota = distancia * (1 + angulo / ANGULO_AUTOMIRA)
             if melhor_nota is None or nota < melhor_nota:
                 melhor, melhor_nota = inimigo, nota
         return melhor
@@ -655,7 +700,8 @@ class Player:
     # direção final do tiro: no alvo travado, ou reto para a frente
     def _calcular_mira(self):
         if self.alvo_mira is not None:
-            direcao = pg.Vector2(self.alvo_mira.rect.center) - self._boca_arma()
+            direcao = pg.Vector2(
+                self.alvo_mira.rect.center) - self._boca_arma()
             if direcao.length() > 0:
                 return direcao.normalize()
         return pg.Vector2(self.direcao, 0)
@@ -706,7 +752,7 @@ class Player:
         self.lamina_intervalo = LAMINA_INTERVALO
         self.lamina_direcao = self.direcao
         self.lamina_acertados.clear()
-        if self.lamina_golpe >= 3: # terminou a sequência de 3 golpes, espera o cooldown maior
+        if self.lamina_golpe >= 3:  # terminou a sequência de 3 golpes, espera o cooldown maior
             self.lamina_combo = 0
             self.lamina_janela = 0
             self.lamina_cooldown = LAMINA_COOLDOWN_COMBO
@@ -736,9 +782,12 @@ class Player:
                 critico = random.random() < CHANCE_CRITICO
                 dano = dano_base * MULT_CRITICO if critico else dano_base
                 inimigo.receber_dano(dano, critico)
-                self.impactos.append([pg.Vector2(inimigo.rect.center), TEMPO_IMPACTO])
-                duracao_hitstop = HITSTOP_LAMINA_FINAL if (self.lamina_golpe == 3 or critico) else HITSTOP_LAMINA
-                self.pedido_hitstop = max(self.pedido_hitstop, duracao_hitstop) # trava curta no impacto
+                self.impactos.append(
+                    [pg.Vector2(inimigo.rect.center), TEMPO_IMPACTO])
+                duracao_hitstop = HITSTOP_LAMINA_FINAL if (
+                    self.lamina_golpe == 3 or critico) else HITSTOP_LAMINA
+                # trava curta no impacto
+                self.pedido_hitstop = max(self.pedido_hitstop, duracao_hitstop)
 
     # desenha o feixe azulado da lâmina, variando o formato conforme o golpe (1, 2 ou 3)
     def _desenhar_feixe_lamina(self, tela, rect_tela):
@@ -762,14 +811,17 @@ class Player:
             for i in range(passos + 1):
                 t = i / passos
                 ang = math.radians(ang_ini + (ang_fim - ang_ini) * t)
-                afila = math.sin(t * math.pi) # pontas finas e centro mais largo
+                # pontas finas e centro mais largo
+                afila = math.sin(t * math.pi)
                 ex = 4 + math.cos(ang) * rx
                 ey = cy + desloc_y + math.sin(ang) * ry
                 ix = 4 + math.cos(ang) * max(2, rx - espessura * afila)
-                iy = cy + desloc_y + math.sin(ang) * max(2, ry - espessura * 0.65 * afila)
+                iy = cy + desloc_y + \
+                    math.sin(ang) * max(2, ry - espessura * 0.65 * afila)
                 externo.append((ex, ey))
                 interno.append((ix, iy))
-            pg.draw.polygon(surf, (*COR_LAMINA, alpha_ext), externo + interno[::-1])
+            pg.draw.polygon(surf, (*COR_LAMINA, alpha_ext),
+                            externo + interno[::-1])
             # núcleo mais claro no meio do feixe
             meio = []
             for i in range(passos + 1):
@@ -777,16 +829,18 @@ class Player:
                 ang = math.radians(ang_ini + (ang_fim - ang_ini) * t)
                 afila = math.sin(t * math.pi)
                 mx = 4 + math.cos(ang) * (rx - espessura * 0.35 * afila)
-                my = cy + desloc_y + math.sin(ang) * (ry - espessura * 0.25 * afila)
+                my = cy + desloc_y + \
+                    math.sin(ang) * (ry - espessura * 0.25 * afila)
                 meio.append((mx, my))
             if len(meio) >= 2:
-                pg.draw.lines(surf, (*COR_LAMINA_NUCLEO, alpha_nuc), False, meio, 2)
+                pg.draw.lines(surf, (*COR_LAMINA_NUCLEO,
+                              alpha_nuc), False, meio, 2)
 
-        if self.lamina_golpe == 1: # 1º golpe: corte diagonal de cima para baixo
+        if self.lamina_golpe == 1:  # 1º golpe: corte diagonal de cima para baixo
             desenhar_arco(-68, 42, alcance * 0.92, LAMINA_ALTURA * 0.56, 8)
-        elif self.lamina_golpe == 2: # 2º golpe: corte invertido de baixo para cima
+        elif self.lamina_golpe == 2:  # 2º golpe: corte invertido de baixo para cima
             desenhar_arco(68, -42, alcance * 0.92, LAMINA_ALTURA * 0.56, 8)
-        else: # 3º golpe: feixe horizontal mais amplo com rastro duplo
+        else:  # 3º golpe: feixe horizontal mais amplo com rastro duplo
             desenhar_arco(-55, 55, alcance * 0.96, LAMINA_ALTURA * 0.62, 11)
             desenhar_arco(-35, 35, alcance * 0.72, LAMINA_ALTURA * 0.42, 5)
 
@@ -925,7 +979,7 @@ class Player:
         else:
             self.tempo_invencivel = TEMPO_INVENCIVEL_DANO
         return True
-    
+
     # logica de cura do player
     def curar(self, qtd):  # qtd se refere a quantidade de cura
         if self.vivo:
@@ -1020,7 +1074,8 @@ class Player:
         for proj in self.projeteis:
             proj.draw(tela, deslocamento)
         for pos, tempo in self.impactos:
-            raio = 2 + round(4 * (1 - tempo / TEMPO_IMPACTO))  # o faiscado cresce enquanto some
+            # o faiscado cresce enquanto some
+            raio = 2 + round(4 * (1 - tempo / TEMPO_IMPACTO))
             pg.draw.circle(tela, COR_TIRO, pos + deslocamento, raio, 1)
 
         # marcação de mira travada: quatro cantinhos em volta do inimigo
@@ -1042,31 +1097,48 @@ class Player:
 
         rect_tela = self.rect.move(deslocamento)
         # pisca enquanto está invencível depois de levar dano (vem da main)
-        piscando_invisivel = self.tempo_invencivel > 0 and int(self.tempo_invencivel * 10) % 2 == 0
+        piscando_invisivel = self.tempo_invencivel > 0 and int(
+            self.tempo_invencivel * 10) % 2 == 0
         if not piscando_invisivel:
-            img = self.anims[self.anim_nome].imagem
+            anim = self.anims[self.anim_nome]
+        frames_esq = self.frames_esq.get(self.anim_nome)
+        if self.direcao == -1 and frames_esq:
+            img = frames_esq[anim.indice %
+                             len(frames_esq)]   # arte própria da esquerda
+        else:
+            img = anim.imagem
             if self.direcao == -1:
+                # sem arte da esquerda: espelha
                 img = pg.transform.flip(img, True, False)
             x = rect_tela.centerx - img.get_width() // 2
-            y = rect_tela.bottom - self.pe_y
+            y = self.rect.bottom - self.pe_ys[self.anim_nome]
             tela.blit(img, (x, y))
         # armadura equipada: o personagem ganha um contorno azul e um leve tom azulado.
         # tudo sai do próprio sprite, então se adapta ao corpo em qualquer animação
         # e também quando ele vira de lado
         if self.armadura > 0:
-            chave = (self.anim_nome, self.anims[self.anim_nome].indice, self.direcao)
+            chave = (self.anim_nome,
+                     self.anims[self.anim_nome].indice, self.direcao)
             if chave not in self.cache_armadura:
                 # a máscara é a silhueta do sprite (onde tem pixel e onde não tem)
                 mascara = pg.mask.from_surface(img)
                 silhueta = mascara.to_surface(setcolor=COR_ARMADURA_BORDA,
                                               unsetcolor=(0, 0, 0, 0))
                 corpo = img.copy()
-                corpo.fill(TOM_ARMADURA, special_flags=pg.BLEND_RGB_ADD)  # soma o azul
+                # soma o azul
+                corpo.fill(TOM_ARMADURA, special_flags=pg.BLEND_RGB_ADD)
                 self.cache_armadura[chave] = (silhueta, corpo)
-            silhueta, img = self.cache_armadura[chave]  # a imagem agora é a azulada
+            # a imagem agora é a azulada
+            silhueta, img = self.cache_armadura[chave]
             # a silhueta é colada 1 px pra cada lado, por baixo do sprite: sobra o contorno
             for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                 tela.blit(silhueta, (x + dx, y + dy))
+            # armadura equipada: placa por cima do tronco, centralizada no corpo
+            if self.armadura > 0:
+                x_placa = rect_tela.centerx - self.img_armadura.get_width() // 2
+                y_placa = rect_tela.top + \
+                    round(rect_tela.height * PROP_ARMADURA_TOPO)
+                tela.blit(self.img_armadura, (x_placa, y_placa))
         if self.lamina_tempo > 0:
             self._desenhar_feixe_lamina(tela, rect_tela)
         if MOSTRAR_HITBOX:
