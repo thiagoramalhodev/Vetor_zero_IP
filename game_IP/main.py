@@ -98,6 +98,35 @@ salas = {
     "terracos": Terracos(),
     **salas_subsolo(),
 }
+
+NOMES_SALAS = {
+    "antecamara": "Antecâmara",
+    "inicial": "Entrada da Masmorra",
+    "torre_central": "Torre Central",
+    "esquerda": "Ala Oeste",
+    "direita": "Ala Leste",
+    "esquerda_cima": "Ala Superior Oeste",
+    "posto": "Posto",
+    "mirante": "Mirante",
+    "passarela": "Passarela",
+    "relicario": "Relicário",
+    "corredor_oeste": "Corredor Oeste",
+    "recanto": "Recanto",
+    "esquerda_baixo": "Ala Inferior Oeste",
+    "mercador": "Sala do Mercador",
+    "direita_cima": "Ala Superior Leste",
+    "corredor_leste": "Corredor Leste",
+    "poco": "Poço",
+    "arena": "Arena",
+    "direita_baixo": "Ala Inferior Leste",
+    "galeria": "Galeria",
+    "terracos": "Terraços",
+    "cisterna": "Cisterna",
+    "fenda": "Fenda",
+    "abobada": "Abóbada",
+    "santuario": "Santuário",
+}
+
 sala_atual = sala_spawn = "antecamara"
 levels = salas[sala_atual] # sala onde o player está agora
 mapa = Mapa(salas, sala_atual)
@@ -106,8 +135,8 @@ superficies = {
     for nome, sala in salas.items()
 }
 player = Player(56, 215)
-menu = MenuPrincipal("Vetor Zero", ["Jogar", "Sair"])  # cria o menu
-menu_pausa = MenuPrincipal("PAUSA", ["Continuar Jogando", "Sair"])
+menu = MenuPrincipal("Vetor Zero", ["Jogar", "Sair"], logo="logo_vetor_zero.png")  # cria o menu
+menu_pausa = MenuPrincipal("PAUSA", ["Continuar Jogando", "Sair"]) # sem logo
 estado = "menu" # começa no menu
 
 # itens de teste na tela inicial (antecâmara), tudo no chão perto de onde o player nasce.
@@ -446,6 +475,8 @@ while True:
             texto.draw(canvas, deslocamento)
         # HUD direto no canvas = fica fixo na tela, por cima do mundo
         hud.draw(canvas, sucata_total, player.vida, player.vida_maxima, player.armadura, ARMADURA_DURABILIDADE)
+        nome_sala = NOMES_SALAS.get(sala_atual, sala_atual.replace("_", " ").title())
+        hud.desenhar_nome_sala(canvas, nome_sala)
         # minimapa no canto superior direito; segurando Tab ele expande.
         # só muda o desenho: o jogo continua rodando e respondendo aos controles.
         mapa_expandido = pg.key.get_pressed()[pg.K_TAB]

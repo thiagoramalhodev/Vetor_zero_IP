@@ -1,4 +1,5 @@
 import pygame as pg
+import tema
 from settings import (LARGURA, ALTURA, COR_CHAO, COR_PLATAFORMA,
                       LARGURA_SALA_LATERAL, MARGEM_ENTRADA, ALTURA_CHAO,
                       ESPESSURA_PAREDE, ALTURA_PORTA, COR_ANCORAGEM, COR_AGARRE)
@@ -63,10 +64,10 @@ class Sala:
         return []
 
     def draw(self, tela):
-        for s in self.solidos:
-            pg.draw.rect(tela, COR_CHAO, s)
+        tema.desenhar_fundo(tela, self)
+        tema.desenhar_solidos(tela, self)
         for p in self.plataformas:
-            pg.draw.rect(tela, COR_PLATAFORMA, p)
+            tema.desenhar_plataforma(tela, p)
         for inimigo in self.inimigos:
             inimigo.draw(tela)
         for proj in self.projeteis_inimigos:
@@ -390,11 +391,9 @@ class SalaMercador(Sala):
         )
 
     def draw(self, tela):
-        pg.draw.rect(tela, COR_CHAO, self.nicho, 3)
-        pg.draw.rect(tela, COR_CHAO, self.balcao)
-        pg.draw.rect(tela, COR_PLATAFORMA,
-                     (self.balcao.x, self.balcao.y, self.balcao.width, 5))
         super().draw(tela)
+        pg.draw.rect(tela, (50, 74, 96), self.nicho, 3)
+        tema.desenhar_bloco(tela, self.balcao)
 
 
 # ============================================================================
@@ -720,8 +719,8 @@ class Recanto(Sala):
         )
 
     def draw(self, tela):
-        pg.draw.rect(tela, COR_CHAO, self.espaco_segredo)
         super().draw(tela)
+        tema.desenhar_painel(tela, self.espaco_segredo)
 
 
 # Poço vertical (128 x 810) depois do corredor leste. Porta embaixo à esquerda
