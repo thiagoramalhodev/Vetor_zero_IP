@@ -1,42 +1,63 @@
 import math
-
+from pathlib import Path
 import pygame as pg
 
 from settings import (TAM_COLETAVEL, COR_SUCATA, VALOR_SUCATA, MSG_SUCATA, COR_CURA, VALOR_CURA, MSG_CURA, TAM_ITEM_HABILIDADE, COR_GANCHO, COR_GARRAS, MSG_GANCHO, DICA_GANCHO,MSG_GARRAS, DICA_GARRAS, COR_ARMADURA, ARMADURA_DURABILIDADE, MSG_ARMADURA, LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA)
 
-# Classe BASE: tudo que é colecionável tem em comum:
-# um retângulo (posição + tamanho), uma cor e se já foi pego
+# pasta onde ficam as imagens dos itens: assets/colecionaveis/
+PASTA_COLETAVEIS = Path(__file__).parent / "assets" / "colecionaveis"
+
+# guarda as imagens já carregadas, pra não abrir o arquivo toda vez que cria um item
+_imagens = {}
+
+# carrega a imagem e redimensiona pro tamanho do item. se o arquivo não existir,
+# devolve None e o item continua aparecendo como quadradinho colorido
+def carregar_imagem(arquivo, largura, altura):
+    chave = (arquivo, largura, altura)
+    if chave not in _imagens:
+        caminho = PASTA_COLETAVEIS / arquivo
+        if caminho.exists():
+            img = pg.image.load(str(caminho)).convert_alpha()
+            # transform.scale não suaviza, então os pixels continuam nítidos
+            _imagens[chave] = pg.transform.scale(img, (largura, altura))
+        else:
+            _imagens[chave] = None
+    return _imagens[chave]
 
 # Classe BASE: tudo o que é colecionável tem em comum:
-# um retângulo (posição + tamanho), uma cor, um texto flutuante e se já foi pego
+# um retângulo (posição + tamanho), uma cor, um texto flutuante, uma imagem e se já foi pego
 
 class Colecionavel:
 
-    def __init__(self, x, y, cor, mensagem, largura=TAM_COLETAVEL, altura=TAM_COLETAVEL):
+    def __init__(self, x, y, cor, mensagem, largura=TAM_COLETAVEL, altura=TAM_COLETAVEL, arquivo=None):
 
         # Retângulo do item: guarda POSIÇÃO (x, y) e TAMANHO (largura, altura).
         # Usado pra desenhar o item e pra detectar se o player encostou nele.
-        self.rect = pg.Rect(x, y, TAM_COLETAVEL, TAM_COLETAVEL)
+        self.rect = pg.Rect(x, y, largura, altura)
         # cor do quadrado
         self.cor = cor
         self.mensagem = mensagem # "mensagem" é o texto que aparece quando o item é coletado.
         self.coletado = False  # quando virar True, o main.py remove o item
+        self.imagem = carregar_imagem(arquivo, largura, altura) if arquivo else None
 
     # aciona quando o jogador encostar no item
     def coletar(self):
         self.coletado = True
 
-    # desenha o item na tela
+    # desenha o item na tela ou um quadrado, se nn tiver imagem
     # tela é o canvas, a superfice onde vamos desenhar no main.py
     def draw(self, tela):
-        pg.draw.rect(tela, self.cor, self.rect)
+        if self.imagem:
+            tela.blit(self.imagem, self.rect)
+        else:
+            pg.draw.rect(tela, self.cor, self.rect)
 
 
 # Sucata HERDA de Colecionavel: ganha rect, cor, coletar() e draw().
 class Sucata(Colecionavel):
 
     def __init__(self, x, y):
-        super().__init__(x, y, COR_SUCATA, f"+{VALOR_SUCATA} {MSG_SUCATA}")  # chama o __init__ da classe base
+        super().__init__(x, y, COR_SUCATA, f"+{VALOR_SUCATA} {MSG_SUCATA}", arquivo="sucata.png")  # chama o __init__ da classe base
         self.valor = VALOR_SUCATA
 
 
@@ -45,7 +66,7 @@ class Sucata(Colecionavel):
 class Cura(Colecionavel):
 
     def __init__(self, x, y):
-        super().__init__(x, y, COR_CURA, f"+{VALOR_CURA} {MSG_CURA}")
+        super().__init__(x, y, COR_CURA, f"+{VALOR_CURA} {MSG_CURA}", arquivo="item-cura.png")
         self.valor = VALOR_CURA
 
 # Armadura também herda de Colecionavel, igual a Sucata e Cura.
@@ -54,7 +75,7 @@ class Cura(Colecionavel):
 class Armadura(Colecionavel):
 
     def __init__(self, x, y):
-        super().__init__(x, y, COR_ARMADURA, MSG_ARMADURA, LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA)
+        super().__init__(x, y, COR_ARMADURA, MSG_ARMADURA, LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA, arquivo="armadura.png")
         self.valor = ARMADURA_DURABILIDADE
 
 # Item de habilidade: libera uma mecânica nova para o resto da partida.

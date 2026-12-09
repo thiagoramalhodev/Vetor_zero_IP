@@ -124,7 +124,7 @@ COR_TEXTO = (150, 160, 180)
 COR_SELECIONADO = (255, 210, 80)
 
 # Colecionáveis (GERAL )
-TAM_COLETAVEL = 8          # tamanho (px) do quadradinho do item (moeda)
+TAM_COLETAVEL = 16          # tamanho (px) do quadradinho do item (moeda)
 
 # Sucata (moeda de troca)
 COR_SUCATA = (255, 200, 60)  # cor amarela para a moeda
@@ -134,6 +134,7 @@ MSG_SUCATA = "Sucata coletada"
 # tamanho da letra (o canvas é pequeno: 480x270)
 TAM_FONTE_HUD = 14
 MARGEM_HUD = 6 # distância entre o HUD e a borda da tela
+TAM_ICONE_HUD = 16 # tamanho do ícone da sucata no HUD (separado do tamanho do item)
 
 # Item de cura
 COR_CURA = (90, 230, 140)  # cor verde do item de cura
@@ -147,8 +148,8 @@ MSG_ARMADURA = "Armadura equipada"
 MSG_ARMADURA_QUEBROU = "Armadura quebrou"
 
 # item da armadura no chão (é uma peça, então é maior que os outros colecionáveis)
-LARGURA_ITEM_ARMADURA = 12
-ALTURA_ITEM_ARMADURA = 14
+LARGURA_ITEM_ARMADURA = 16
+ALTURA_ITEM_ARMADURA = 16
 
 # armadura equipada no corpo do player. as medidas são proporções do rect do player
 # (20x35), ajustadas pro tronco do sprite: do lenço até o cinto
@@ -191,6 +192,15 @@ COR_BARRA_ARMADURA = (60, 140, 255)
 COR_FAIXA_DANO = (255, 220, 200)  # cor clara para a faixa de dano
 TEMPO_ESPERA_FAIXA = 0.5          # define quanto tempo a faixa fica parada antes de descer (s)
 VEL_FAIXA_DANO = 30               # define a velocidade a qual ela desce (pontos de vida por segundo)
+
+# HUD com as molduras em PNG (assets/hud/)
+# espaco = a parte vazia de cada moldura, em (x, y, largura, altura) dentro da imagem.
+# é lá dentro que o código desenha o fundo e o preenchimento da barra
+ESPACO_BARRA_VIDA = (9, 8, 46, 5)
+ESPACO_BARRA_ARMADURA = (11, 6, 42, 5)
+ESPACO_MOLDURA = (10, 10, 13, 13)
+TAM_MOLDURA_RETRATO = 32    # a moldura do retrato é um quadrado de 32x32
+ALTURA_MOLDURA_BARRA = 16   # cada moldura de barra tem 16 de altura (64x16)
 
 # Minimapa (canto superior direito; segurar Tab expande)
 MINIMAPA_LARGURA = 84   # tamanho (px) da caixa compacta
