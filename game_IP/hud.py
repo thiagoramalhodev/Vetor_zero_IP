@@ -98,6 +98,18 @@ class HUD:
         tela.blit(img_contador, (icone.right + ESPACO_HUD,
                                  icone.centery - img_contador.get_height() // 2))
 
+    def desenhar_nome_sala(self, tela, nome):
+        texto = self.fonte.render(nome, False, COR_HUD_TEXTO)
+        caixa = texto.get_rect().inflate(2 * ESPACO_HUD, 2 * ESPACO_HUD)
+        caixa.bottomright = (
+            tela.get_width() - MARGEM_HUD,
+            tela.get_height() - MARGEM_HUD,
+        )
+
+        pg.draw.rect(tela, COR_HUD_FUNDO, caixa)
+        pg.draw.rect(tela, COR_HUD_BORDA, caixa, 1)
+        tela.blit(texto, texto.get_rect(center=caixa.center))
+
 # ============================================================
 # TEXTO FLUTUANTE: a mensagem que sobe e dessaparece ao coletar um item.
 # Vive no MUNDO (junto das sucatas), então acompanha a câmera.
