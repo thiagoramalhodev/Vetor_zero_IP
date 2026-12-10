@@ -50,38 +50,38 @@ TEMPO_BUFFER_PULO = 0.1
 # Gancho (segurar E perto de uma argola, depois de coletar o item)
 # Valores ajustados para os vãos de 240 px do CorredorGancho (argola a 202 px
 # acima dos pés na beirada): dá para prender já da beirada e soltar no pilar.
-ALCANCE_GANCHO = 250       # distância máxima (px) entre o player e a argola
-CORDA_MIN = 50             # corda mais curta possível (não encosta na argola)
-CORDA_MAX = 175            # comprimento máximo; acima disso a corda recolhe
-VEL_RECOLHER_CORDA = 300   # px/s com que a corda recolhe até CORDA_MAX
-ACEL_BALANCO = 300         # aceleração horizontal de A/D enquanto balança
-VEL_MAX_BALANCO = 380      # limite de velocidade pendurado
-ACEL_AR_IMPULSO = 520      # freio ao apertar contra o impulso depois de soltar
-ARRASTO_AR_IMPULSO = 90    # freio leve sem apertar nada depois de soltar
+ALCANCE_GANCHO = 250 # distância máxima entre o player e a argola
+CORDA_MIN = 50 # corda mais curta possível (não encosta na argola)
+CORDA_MAX = 175 # comprimento máximo da corda do gancho, acima disso a corda recolhe
+VEL_RECOLHER_CORDA = 300 # velocidade com que a corda recolhe até CORDA_MAX
+ACEL_BALANCO = 300 # aceleração horizontal de A/D enquanto balança
+VEL_MAX_BALANCO = 380 # limite de velocidade pendurado
+ACEL_AR_IMPULSO = 520 # freio ao apertar contra o impulso depois de soltar
+ARRASTO_AR_IMPULSO = 90 # freio leve sem apertar nada depois de soltar
 COR_CORDA = (210, 190, 140)
 
 # Garras (escalar paredes marcadas, depois de coletar o item)
-VEL_SUBIR_PAREDE = 95      # W/seta para cima
-VEL_DESCER_PAREDE = 140    # S/seta para baixo
-VEL_TOPO_PAREDE = -240     # impulso ao chegar no topo da parede (sobe na borda)
-TEMPO_SEM_AGARRE = 0.2     # depois de pular da parede, não agarra de novo logo
+VEL_SUBIR_PAREDE = 95 # W/seta para cima
+VEL_DESCER_PAREDE = 140 # S/seta para baixo
+VEL_TOPO_PAREDE = -240 # impulso ao chegar no topo da parede (sobe na borda)
+TEMPO_SEM_AGARRE = 0.2 # depois de pular da parede, não agarra de novo logo
 
 # Combate - revólver ultrassônico (disparos EMP)
-MUNICAO_MAX = 6            # balas no tambor
-CADENCIA_TIRO = 0.22       # tempo mínimo entre um tiro e outro (s)
-TEMPO_RECARGA = 1.1        # tempo para recarregar o tambor inteiro (s)
-VEL_TIRO = 420             # velocidade da bala (px/s)
-TEMPO_VIDA_TIRO = 0.7      # quanto tempo a bala existe antes de sumir (alcance = VEL * TEMPO)
-TAM_TIRO = 4               # tamanho (px) da hitbox da bala
-DANO_TIRO = 1              # dano de vida por bala
-SOBRECARGA_TIRO = 25       # quanto cada bala enche a barra de sobrecarga EMP do inimigo (0 a 100)
-COR_TIRO = (120, 230, 255)        # ciano neon (cor "tecnológica" do Bullseye)
+MUNICAO_MAX = 6 # balas no tambor
+CADENCIA_TIRO = 0.22 # tempo mínimo entre um tiro e outro (s)
+TEMPO_RECARGA = 1.1 # tempo para recarregar o tambor inteiro (s)
+VEL_TIRO = 420 # velocidade da bala (px/s)
+TEMPO_VIDA_TIRO = 0.7 # quanto tempo a bala existe antes de sumir (alcance = VEL * TEMPO)
+TAM_TIRO = 4 # tamanho (px) da hitbox da bala
+DANO_TIRO = 2 # dano de vida por bala
+SOBRECARGA_TIRO = 25 # quanto cada bala enche a barra de sobrecarga EMP do inimigo (0 a 100)
+COR_TIRO = (120, 230, 255) # ciano neon (cor "tecnológica" do Bullseye)
 COR_TIRO_NUCLEO = (235, 255, 255) # centro mais claro da bala
-TEMPO_IMPACTO = 0.12       # duração do faiscado quando a bala bate em algo (s)
+TEMPO_IMPACTO = 0.12  # duração do faiscado quando a bala bate em algo (s)
 # mira automática estilo Dead Cells: o player só mira para os lados, mas se tiver um inimigo
 # na frente dentro deste "cone", o tiro é redirecionado sozinho para ele
-ALCANCE_AUTOMIRA = 230     # distância máxima (px) para a mira travar em um inimigo
-ANGULO_AUTOMIRA = 50       # abertura do cone (graus para cima ou para baixo da horizontal)
+ALCANCE_AUTOMIRA = 230 # distância máxima (px) para a mira travar em um inimigo
+ANGULO_AUTOMIRA = 50 # abertura do cone (graus para cima ou para baixo da horizontal)
 COR_ALVO_MIRA = (255, 90, 90)  # cor das marcações em volta do inimigo travado
 
 # Combate - lâmina retrátil (combo de 3 golpes no botão direito do mouse)
@@ -120,6 +120,18 @@ COR_CACADOR = (200, 90, 40)
 VEL_CACADOR = 70
 COR_KAMIKAZE = (220, 60, 160)
 VEL_KAMIKAZE = VEL_INIMIGO * 3.5
+FASE2_VIDA = 0.66                   # abaixo de 66% da vida entra na fase 2
+FASE3_VIDA = 0.33                   # abaixo de 33% entra na fase 3
+TEMPO_INTRO = 2.2                   # tempo da entrada (a barra enche nesse tempo; chefe invulnerável)
+MULT_VEL = (1.0, 1.25, 1.5)         # multiplicador de velocidade de corrida por fase
+COOLDOWN_ATAQUE = (2.0, 1.5, 1.0)   # tempo correndo entre ataques, por fase
+PULO_CURTO = 380                    # velocidade do pulinho enquanto corre (ajuste conforme sua GRAVIDADE)
+PULO_ALTO = 560                     # velocidade do pulo esmagador
+VEL_INVESTIDA = 520                 # px/s durante a investida
+COMPRIMENTO_LASER = 560             # alcance do laser (px)
+ALCANCE_LAMINA = 60                 # tamanho da hitbox do golpe de lâmina (px na frente do chefe)
+CORES_FASE = None                   # definido no __init__ (usa a cor base na fase 1)
+_fonte = None                       # fonte da barra grande (criada na primeira vez que desenhar)
 
 # cor do menu do jogo
 COR_TITULO = (230, 230, 255)
