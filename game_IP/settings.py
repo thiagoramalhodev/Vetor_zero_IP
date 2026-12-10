@@ -120,6 +120,20 @@ COR_CACADOR = (200, 90, 40)
 VEL_CACADOR = 70
 COR_KAMIKAZE = (220, 60, 160)
 VEL_KAMIKAZE = VEL_INIMIGO * 3.5
+FASE2_VIDA = 0.66                   # abaixo de 66% da vida entra na fase 2
+FASE3_VIDA = 0.33                   # abaixo de 33% entra na fase 3
+TEMPO_INTRO = 2.2                   # tempo da entrada (a barra enche nesse tempo; chefe invulnerável)
+MULT_VEL = (1.0, 1.25, 1.5)         # multiplicador de velocidade de corrida por fase
+COOLDOWN_ATAQUE = (2.0, 1.5, 1.0)   # tempo correndo entre ataques, por fase
+PULO_CURTO = 380                    # velocidade do pulinho enquanto corre (ajuste conforme sua GRAVIDADE)
+PULO_ALTO = 560                     # velocidade do pulo esmagador
+VEL_INVESTIDA = 520                 # px/s durante a investida
+COMPRIMENTO_LASER = 560             # alcance do laser (px)
+ALCANCE_LAMINA = 60                 # tamanho da hitbox do golpe de lâmina (px na frente do chefe)
+COR_LAMINA = (220, 225, 235)
+CORES_FASE = None                   # definido no __init__ (usa a cor base na fase 1)
+_fonte = None                       # fonte da barra grande (criada na primeira vez que desenhar)
+
 
 # cor do menu do jogo
 COR_TITULO = (230, 230, 255)

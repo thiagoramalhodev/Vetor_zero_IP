@@ -8,7 +8,7 @@ customizado/feito nas outras será organizado e executado.
 from minimapa import Minimapa
 from settings import (COR_TEXTO_DANO, TEMPO_TEXTO_DANO, VEL_TEXTO_DANO,
                       COR_TEXTO_CRITICO, TEMPO_TEXTO_CRITICO, VEL_TEXTO_CRITICO)
-from inimigos import eventos_dano
+from inimigos import eventos_dano, Chefao
 from hud import HUD, TextoFlutuante, AvisoHabilidade
 from colecionaveis import Sucata, SucataSolta, Cura, Armadura, criar_gancho, criar_garras
 from npcs import Mercador
@@ -138,15 +138,18 @@ NOMES_SALAS = {
     "abobada": "Abóbada",
     "santuario": "Santuário",
 }
+TESTE_CHEFE = False   # TESTE DO CHEFE - TRUE PARA TESTAR
 
-sala_atual = sala_spawn = "antecamara"
+sala_atual  = sala_spawn = "arena" if TESTE_CHEFE else "antecamara"
 levels = salas[sala_atual]  # sala onde o player está agora
 mapa = Mapa(salas, sala_atual)
 superficies = {
     nome: pg.Surface((sala.largura, sala.altura)).convert()
     for nome, sala in salas.items()
 }
-player = Player(56, 215)
+player = Player(120, 470) if TESTE_CHEFE else Player(56, 215)
+if TESTE_CHEFE:
+    player.vida_maxima = player.vida = 999   # não morrer enquanto testa
 menu = MenuPrincipal(
     "Vetor Zero", ["Jogar", "Sair"], logo="logo_vetor_zero.png")  # cria o menu
 menu_pausa = MenuPrincipal("PAUSA", ["Continuar Jogando", "Sair"])  # sem logo
@@ -544,6 +547,10 @@ while True:
             sala_atual, sala_atual.replace("_", " ").title())
         hud.desenhar_nome_sala(canvas, nome_sala)
 
+        # barra de vida grande do chefe (fixa na tela, por cima do mundo)
+        for inimigo in levels.inimigos:
+            if isinstance(inimigo, Chefao):
+                inimigo.draw_barra_chefe(canvas)
         # minimapa no canto superior direito; segurando Tab ele expande.
         # só muda o desenho: o jogo continua rodando e respondendo aos controles.
         mapa_expandido = pg.key.get_pressed()[pg.K_TAB]
