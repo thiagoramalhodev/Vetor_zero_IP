@@ -213,7 +213,7 @@ class ProjetilInimigo:
             if self.rect.colliderect(s): #testa se o hitbox atingiu sólido
                 self.ativo = False
                 return
-        if self.rect.colliderect(player.rect): #testa se o hitbox atingiu o player
+        if not player.invencivel_dash and self.rect.colliderect(player.rect): #testa se o hitbox atingiu o player (atravessa durante o rolamento)
             player.receber_dano() #jogador toma dano
             self.ativo = False #projétil some
     
@@ -674,7 +674,7 @@ class Kamikaze(Inimigo):  # pequeno e rápido: avisa, corre em linha reta até o
         if self.estado == 'correndo' and bateu:  # bateu na parede: explode sozinho
             self.explodir(player)
             return
-        if self.rect.colliderect(player.rect):   # contato direto: explode
+        if not player.invencivel_dash and self.rect.colliderect(player.rect):   # contato direto: explode (ignora durante o rolamento)
             self.explodir(player)
 
     def draw(self, tela):
