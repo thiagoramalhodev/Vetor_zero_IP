@@ -12,6 +12,7 @@ from settings import (GRAVIDADE, LARGURA, ALTURA, VEL_MAX_QUEDA, COR_INIMIGO,
                         COR_LAMINA)    
 import math
 import random
+
 # fila de eventos de dano: (x, y, valor, critico). O main.py esvazia todo frame.
 eventos_dano = []
 #classe base para inimigos, servirá como base para variações
@@ -227,10 +228,12 @@ class ProjetilInimigo:
 #========================================================================================================================        
 #========================================================================================================================
 
+
 class Patrulheiro(Inimigo):
 
     def __init__(self, x, y, vida=12, velocidade=VEL_INIMIGO, cor=COR_INIMIGO):
         super().__init__(x, y, vida=vida, velocidade=velocidade, cor=cor)
+
 
     def update(self, dt, solidos, plataformas, player, projeteis):
         self.atualizar_barra_vida(dt)
