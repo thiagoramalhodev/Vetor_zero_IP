@@ -24,6 +24,8 @@ import random
 import pygame as pg
 import os
 import sys
+from tela_slots import TelaSlots
+import save
 # no Windows com escala de tela (ex.: 125%), usa os pixels reais do monitor;
 # sem isso o sistema amplia a janela de novo e a imagem fica borrada.
 # (é só uma dica para o SDL; nos outros sistemas é ignorada)
@@ -53,10 +55,34 @@ canvas = pg.Surface((LARGURA, ALTURA))
 _quadros_escala = {}
 
 
+pg.mixer.init()
+PASTA_JOGO = os.path.dirname(os.path.abspath(__file__))
+
+
+def caminho_som(nome):
+    return os.path.join(PASTA_JOGO, "assets", "sons", nome)
+
+
+som_navegar = pg.mixer.Sound(caminho_som("navegar.mp3"))
+som_selecionar = pg.mixer.Sound(caminho_som("selecionar.mp3"))
+musica_atual = None
+
+
+def tocar_musica(caminho, volume=0.5):
+    global musica_atual
+    if musica_atual == caminho:
+        return
+    pg.mixer.music.load(caminho)
+    pg.mixer.music.set_volume(volume)
+    pg.mixer.music.play(-1)
+    musica_atual = caminho
+
 # amplia o canvas lógico para ocupar o máximo da janela sem distorcer (16:9).
 # primeiro amplia por um número inteiro (pixels nítidos) e só o resto é
 # suavizado; o que sobrar vira barra preta, centralizando a imagem.
 # é a mesma apresentação para menu, jogo e pausa.
+
+
 def apresentar(janela, canvas):
     jw, jh = janela.get_size()
     esc = min(jw / LARGURA, jh / ALTURA)
@@ -145,10 +171,15 @@ superficies = {
 }
 player = Player(56, 215)
 menu = MenuPrincipal(
-    "Vetor Zero", ["Jogar", "Sair"], logo="logo_vetor_zero.png")  # cria o menu
-menu_pausa = MenuPrincipal("PAUSA", ["Continuar Jogando", "Sair"])  # sem logo
+    "Vetor Zero", ["Jogar", "Sair"],
+    logo="logo_vetor_zero.png")  # cria o menu
+menu_pausa = MenuPrincipal(
+    "PAUSA", ["Continuar Jogando", "Voltar ao menu principal", "Sair"],
+    y_inicial=150, espaco=40, tamanho_opcao=40)  # sem logo  # sem logo
 estado = "menu"  # começa no menu
-
+tela_slots = TelaSlots(menu, NOMES_SALAS)
+slot_atual = None  # qual save (1, 2 ou 3) está em uso # sem logo
+estado = "menu"  # começa no menu
 # itens de teste na tela inicial (antecâmara), tudo no chão perto de onde o player nasce.
 # depois a gente espalha cada um pelas salas certas
 # Sucata (moeda de troca)
@@ -187,6 +218,7 @@ aviso_habilidade = None  # caixa com a instrução depois de pegar um item
 # Contador de sucata que o jogador já pegou. Começa em 0.
 # (Por enquanto coloquei aqui no main.py pra não mexer no player.py no momento.)
 sucata_total = 0
+tempo_jogado = 0.0  # segundos jogados no save atual
 lista_textos = []
 textos_dano = []
 
@@ -212,6 +244,23 @@ def criar_texto_flutuante(lista, item, fonte, largura_sala):
                 bater_texto = True  # confere de novo, pode ter batido em outro
 
     lista.append(novo_texto)
+
+
+def salvar_jogo():
+    if slot_atual is None:  # nenhum save escolhido, não há onde gravar
+        return
+    dados = {
+        "sala": sala_spawn,
+        "spawn_x": int(player.spawn.x),
+        "spawn_y": int(player.spawn.y),
+        "sucata": sucata_total,
+        "vida": player.vida,
+        "armadura": player.armadura,
+        "tem_gancho": player.tem_gancho,
+        "tem_garras": player.tem_garras,
+        "tempo": tempo_jogado,
+    }
+    save.salvar(slot_atual, dados)
 
 
 # sequencia lógica da run do jogo: eventos -> atualização das lógicas -> desenhamento -> disposição do que foi desenhado.
@@ -244,12 +293,55 @@ while True:
             janela = abrir_janela(tela_cheia)
 
         if estado == "menu":
+            indice_antes = menu.indice
             acao = menu.processar_evento(evento)
+            if menu.indice != indice_antes:
+                som_navegar.play()
+            if acao is not None:
+                som_selecionar.play()
             if acao == "Jogar":
-                estado = "jogando"
+                tela_slots.atualizar()
+                tela_slots.indice = 0
+                estado = "slots"
+
             elif acao == "Sair":
                 pg.quit()
                 sys.exit()
+
+        elif estado == "slots":
+            indice_antes = tela_slots.indice
+            resultado = tela_slots.processar_evento(evento)
+            if tela_slots.indice != indice_antes:
+                som_navegar.play()
+            if resultado is not None:
+                som_selecionar.play()
+            if resultado == "voltar":
+                estado = "menu"
+            elif resultado is not None:
+                slot_atual = resultado
+                dados = save.carregar(slot_atual)
+                if dados is not None:
+                    # slot com save: restaura o progresso.
+                    # .get(campo, padrão) usa o padrão se o campo não existir no arquivo
+                    nome_sala = dados.get("sala", "antecamara")
+                    if nome_sala not in salas:  # sala que não existe mais
+                        nome_sala = "antecamara"
+                    sala_spawn = sala_atual = nome_sala
+                    levels = salas[sala_atual]
+                    player.spawn.x = dados.get("spawn_x", player.spawn.x)
+                    player.spawn.y = dados.get("spawn_y", player.spawn.y)
+                    player.respawn()
+                    sucata_total = dados.get("sucata", 0)
+                    tempo_jogado = dados.get("tempo", 0.0)
+                    player.vida = dados.get("vida", player.vida_maxima)
+                    player.armadura = dados.get("armadura", 0)
+                    player.tem_gancho = dados.get("tem_gancho", False)
+                    player.tem_garras = dados.get("tem_garras", False)
+                else:
+                    # slot vazio: começa um jogo novo
+                    sucata_total = 0
+                    tempo_jogado = 0.0
+                estado = "jogando"
         elif estado == "jogando":
             if evento.type == pg.KEYDOWN and evento.key == pg.K_ESCAPE:
                 estado = "pausa"
@@ -266,16 +358,40 @@ while True:
             # CORRIGIDO: era "evento == pg.K_ESCAPE", o certo é "evento.key"
             if evento.type == pg.KEYDOWN and evento.key == pg.K_ESCAPE:
                 estado = "jogando"
+            indice_antes = menu_pausa.indice
             acao = menu_pausa.processar_evento(evento)
+            if menu_pausa.indice != indice_antes:
+                som_navegar.play()
+            if acao is not None:
+                som_selecionar.play()
             if acao == "Continuar Jogando":
                 estado = "jogando"
+            elif acao == "Voltar ao menu principal":
+                salvar_jogo()
+                slot_atual = None
+                estado = "menu"
+                menu.indice = 0
+            elif acao == "Sair":
+                salvar_jogo()
+                pg.quit()
+                sys.exit()
             elif acao == "Sair":
                 pg.quit()
                 sys.exit()
 
+        # --- TRILHA SONORA: escolhe a música pelo estado atual ---
+    if estado in ("menu", "slots", "pausa"):
+        tocar_musica(caminho_som("menu.mp3"))
+    elif estado == "jogando":
+        if sala_atual == "arena":
+            tocar_musica(caminho_som("arena.mp3"))
+        else:
+            tocar_musica(caminho_som("mapa.mp3"))
+
     # so atualiza os eventos do jogo enquanto o jogador estiver jogando de fato.
     dt_jogo = dt
     if not pausado and estado == "jogando":
+        tempo_jogado += dt
         if tempo_hitstop > 0:
             dt_jogo = dt * HITSTOP_ESCALA  # cena quase congelada durante o hit stop
             tempo_hitstop = max(0, tempo_hitstop - dt)
@@ -319,7 +435,7 @@ while True:
                 player.spawn.update(levels.posicao_entrada(
                     OPOSTO[lado], player.rect.width, player.rect.height))
                 player.respawn()
-
+            salvar_jogo()
     # --- ATUALIZAÇÃO (só roda enquanto está jogando) ---
     if estado == "jogando":
         # gerenciador do ciclo de vida dos inimigos
@@ -463,6 +579,8 @@ while True:
 
     if estado == "menu":
         menu.draw(canvas)
+    elif estado == "slots":
+        tela_slots.draw(canvas)
     elif estado == "jogando":
         visiveis = [sala_atual, *
                     (nome for _, nome in mapa.vizinhas_verticais(sala_atual))]

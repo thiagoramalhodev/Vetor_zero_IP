@@ -1,0 +1,11 @@
+{
+    "sala": "esquerda",
+    "spawn_x": 16,
+    "spawn_y": 485,
+    "sucata": 3,
+    "vida": 100,
+    "armadura": 0,
+    "tem_gancho": false,
+    "tem_garras": false,
+    "tempo": 22.362666666666183
+}

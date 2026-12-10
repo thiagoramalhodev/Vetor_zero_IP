@@ -1,0 +1,11 @@
+{
+    "sala": "passarela",
+    "spawn_x": 16,
+    "spawn_y": 245,
+    "sucata": 3,
+    "vida": 34,
+    "armadura": 0,
+    "tem_gancho": false,
+    "tem_garras": false,
+    "tempo": 107.08466666666824
+}
