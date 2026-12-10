@@ -1108,6 +1108,15 @@ class Player:
 
         if not piscando_invisivel:
             tela.blit(img, (x, y))
+
+            if self.armadura > 0:
+                # camada azul translúcida sobre o personagem
+                camada_azul = pg.Surface(img.get_size(), pg.SRCALPHA)
+                camada_azul.fill((70, 150, 255, 255))
+                camada_azul.blit(img, (0, 0), special_flags=pg.BLEND_RGBA_MULT)
+                camada_azul.set_alpha(65)
+
+                tela.blit(camada_azul, (x, y))
         if self.lamina_tempo > 0:
             self._desenhar_feixe_lamina(tela, rect_tela)
         if MOSTRAR_HITBOX:

@@ -142,12 +142,12 @@ TAM_ICONE_HUD = 16 # tamanho do ícone da sucata no HUD (separado do tamanho do 
 # Item de cura
 COR_CURA = (90, 230, 140)  # cor verde do item de cura
 VALOR_CURA = 25            # quanto de vida o item recupera (provisório)
-MSG_CURA = "Recuperou vida" # mensagem que aparece ao coletar o item de cura
+MSG_CURA = "Cura guardada" # mensagem que aparece ao coletar o item de cura
 
 # Armadura (protege a vida: um golpe quebra a armadura e a vida não perde nada)
 COR_ARMADURA = (60, 140, 255)   # azul, igual à barra de armadura do HUD
 ARMADURA_DURABILIDADE = 1       # quantos golpes a armadura aguenta (provisório)
-MSG_ARMADURA = "Armadura equipada"
+MSG_ARMADURA = "Armadura guardada"
 MSG_ARMADURA_QUEBROU = "Armadura quebrou"
 
 # item da armadura no chão (é uma peça, então é maior que os outros colecionáveis)
@@ -168,7 +168,7 @@ MSG_GARRAS = "Garras obtidas!"
 DICA_GARRAS = "Segure a direção contra paredes marcadas. W sobe, S desce."
 TEMPO_AVISO_HABILIDADE = 4.5  # segundos que a instrução fica na tela
 
-# Drop da sucata: quando um inimigo morre por dano ele solta de um valor mínimo e máximo de sucatas, sendo representadas, respectivamente por tuplas.
+# Drop da sucata: quando um inimigo morre por dano, ele solta de um valor mínimo e máximo de sucatas, sendo representadas, respectivamente por tuplas.
 # a chave do dicionario do drop das sucaras é o nome da classe do inimigo no arquivo inimigos.py
 DROP_SUCATA = {
     "Kamikaze": (1, 1),
@@ -187,6 +187,13 @@ COR_MERCADOR = (200, 160, 90)   # define um placeholder para o mercador
 LARGURA_NPC = 20
 ALTURA_NPC = 34
 ALCANCE_INTERACAO = 48   # distância em px do mercador em realação ao player para aparecer a a disponbilidade de falr com o mercador ao aperat "F"
+
+# Inventário
+MAX_ITEM_INVENTARIO = 9            # define a quantidade máxima de itens que cabe no inventário 
+LARGURA_SLOT = 44                  # define a caixinha de cada item
+ALTURA_SLOT = 54                   # define a altura da caixinnha quie vai ficar o item. Aparece a imagem em cima e a quantidade embaixo
+TAM_IMG_INVENTARIO = 32            # define o tamanho das imagens dos itens, elas são 32x32, então aparecem no tamanho original
+COR_SLOT_INVENTARIO = (28, 34, 48) # define a cor de fundo de cada caixinha
 
 # texto flutuante (aparece ao coletar um item)
 TEMPO_TEXTO = 2 # quanto tempo o texto fica na tela

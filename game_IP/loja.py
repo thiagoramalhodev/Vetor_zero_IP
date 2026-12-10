@@ -9,8 +9,9 @@ from settings import (LARGURA, ALTURA, CUSTO_CURA, CUSTO_ARMADURA, VALOR_CURA,
 # o jogo fica parado enquanto ela está aberta (é o estado "loja" no main.py)
 class Loja:
 
-    def __init__(self, fonte):
+    def __init__(self, fonte, inventario):
         self.fonte = fonte
+        self.inventario = inventario  # ao comprar, o item é guardado aqui
         # define cada produto, contendo: (id, nome, custo e descrição)
         self.produtos = [
             ("cura", "Cura", CUSTO_CURA, f"+{VALOR_CURA} de vida"),
@@ -43,21 +44,16 @@ class Loja:
 
     # método que respoável pelas compras, ela devolve o quanto de sucata que o player gastou, ao tentar comprar o produto selecionado
     # retorna 0 se não rolou a compra. quem desconta é o arquivo main.py, porque é ele que guarda o total
+    # o item comprado vai pro inventário, o player usa quando quiser
     def comprar(self, player, sucata_total):
         id_produto, nome, custo, _ = self.produtos[self.indice]
 
-        # primeiro ele confere se você pode pegar o item, para não ter gasto desnecessário
-        if id_produto == "cura" and player.vida >= player.vida_maxima:
-            return self._recusar("Sua vida já está cheia")
-        if id_produto == "armadura" and player.armadura >= ARMADURA_DURABILIDADE:
-            return self._recusar("Você já está de armadura")
+        if not self.inventario.tem_espaco(id_produto):
+            return self._recusar("Inventário cheio")
         if sucata_total < custo:
             return self._recusar("Sucata insuficiente")
 
-        if id_produto == "cura":
-            player.curar(VALOR_CURA)
-        else:
-            player.equipar_armadura(ARMADURA_DURABILIDADE)
+        self.inventario.adicionar(id_produto)
         self.aviso = f"{nome} comprada!"
         self.cor_aviso = COR_SELECIONADO
         return custo

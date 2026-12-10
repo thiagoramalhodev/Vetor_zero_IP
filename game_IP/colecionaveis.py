@@ -69,7 +69,7 @@ class Sucata(Colecionavel):
 class Cura(Colecionavel):
 
     def __init__(self, x, y):
-        super().__init__(x, y, COR_CURA, f"+{VALOR_CURA} {MSG_CURA}", arquivo="item-cura.png")
+        super().__init__(x, y, COR_CURA, f"+1 {MSG_CURA}", arquivo="item-cura.png")
         self.valor = VALOR_CURA
 
 # Armadura também herda de Colecionavel, igual a Sucata e Cura.
@@ -78,7 +78,7 @@ class Cura(Colecionavel):
 class Armadura(Colecionavel):
 
     def __init__(self, x, y):
-        super().__init__(x, y, COR_ARMADURA, MSG_ARMADURA, LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA, arquivo="armadura.png")
+        super().__init__(x, y, COR_ARMADURA, f"+1 {MSG_ARMADURA}", LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA, arquivo="armadura.png")
         self.valor = ARMADURA_DURABILIDADE
 
 # Item de habilidade: libera uma mecânica nova para o resto da partida.

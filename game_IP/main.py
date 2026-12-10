@@ -13,6 +13,7 @@ from hud import HUD, TextoFlutuante, AvisoHabilidade
 from colecionaveis import Sucata, SucataSolta, Cura, Armadura, criar_gancho, criar_garras
 from npcs import Mercador
 from loja import Loja
+from inventario import Inventario
 from menu import MenuPrincipal
 from mapa import Mapa, OPOSTO
 from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerdaCima,
@@ -21,6 +22,7 @@ from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerda
                     salas_subsolo, CorredorGancho, Recanto, Poco, Arena)
 from player import Player
 from settings import (LARGURA, ALTURA, FPS, COR_FUNDO, MODO_DEV, COR_VOO, ARMADURA_DURABILIDADE, COR_ARMADURA, MSG_ARMADURA_QUEBROU, HITSTOP_ESCALA, DROP_SUCATA, TAM_COLETAVEL, ALTURA_NPC, ALTURA_CHAO)
+
 import random
 import pygame as pg
 import os
@@ -188,8 +190,10 @@ hud = HUD()  # cria o objeto HUD (a fonte é criada aqui dentro, uma vez só)
 minimapa = Minimapa(mapa)
 tempo_hitstop = 0  # tempo restante da travada curta ao acertar golpe corpo a corpo
 
-# cria o objeto da loja
-loja = Loja(hud.fonte)
+# cria o objeto da loja e do inventário
+inventario = Inventario(hud.fonte)
+loja = Loja(hud.fonte, inventario)
+
 # definem os NPCs de cada sala. o mercador fica no chão da sala dele, à esquerda do balcão
 npcs_por_sala = {nome: [] for nome in salas}
 npcs_por_sala["mercador"] = [Mercador(110, ALTURA - ALTURA_CHAO - ALTURA_NPC, hud.fonte)]
@@ -260,12 +264,16 @@ while True:
             if evento.type == pg.KEYDOWN and evento.key == pg.K_ESCAPE:
                 estado = "pausa"
                 menu_pausa.indice = 0
-            # evento que ao clicar em F perto do mercador, abre a loja
+            # evento que, ao clicar em F perto do mercador, abre a loja
             if evento.type == pg.KEYDOWN and evento.key == pg.K_f:
                 for npc in npcs_por_sala[sala_atual]:
                     if npc.perto:
                         estado = "loja"
                         loja.abrir()
+            # evento que, ao clicar em I, abre o inventário
+            if evento.type == pg.KEYDOWN and evento.key == pg.K_i and player.vivo:
+                estado = "inventario"
+                inventario.abrir()
             if evento.type == pg.MOUSEBUTTONDOWN and evento.button == 3:
                 # garante clique direito rápido/toque de 2 dedos no touchpad
                 player.lamina_clique_evento = True
@@ -291,6 +299,13 @@ while True:
                 estado = "jogando"
             elif acao == "comprar":
                 sucata_total -= loja.comprar(player, sucata_total)
+
+        elif estado == "inventario":
+            acao = inventario.processar_evento(evento)
+            if acao == "fechar":
+                estado = "jogando"
+            elif acao == "usar":
+                inventario.usar(player)
 
     # so atualiza os eventos do jogo enquanto o jogador estiver jogando de fato.
     dt_jogo = dt
@@ -394,13 +409,11 @@ while True:
         lista_curas = curas_por_sala[sala_atual]
         # --- COLETA DE CURA ---
         for cura in lista_curas:
-            # só pega o item de cura quando encostar, quando o player tá vivo e com a vida incompleta.
-            # se a vida tá cheia o item fica lá esperando
+            # o item de cura vai para o inventário. se o inventário estiver cheio o item fica lá esperando.
             if (player.rect.colliderect(cura.rect) and player.vivo
-                    and player.vida < player.vida_maxima):
+                    and inventario.tem_espaco("cura")):
                 cura.coletar()
-                # o curar() do player já não passa da vida máxima
-                player.curar(cura.valor)
+                inventario.adicionar("cura")
                 criar_texto_flutuante(
                     lista_textos, cura, hud.fonte, levels.largura)
 
@@ -415,12 +428,11 @@ while True:
         lista_armaduras = armaduras_por_sala[sala_atual]
         # --- COLETA DE ARMADURA ---
         for armadura in lista_armaduras:
-            # só pega quando encostar, com o player vivo e sem a durabilidade cheia.
-            # se já tá com armadura o item fica lá esperando
+            #a aramadura vai para o inventário. Se ele estiver cheio, o item fica lá esperando
             if (player.rect.colliderect(armadura.rect) and player.vivo
-                    and player.armadura < armadura.valor):
+                    and inventario.tem_espaco("armadura")):
                 armadura.coletar()
-                player.equipar_armadura(armadura.valor)
+                inventario.adicionar("armadura")
                 criar_texto_flutuante(
                     lista_textos, armadura, hud.fonte, levels.largura)
 
@@ -494,7 +506,7 @@ while True:
 
     if estado == "menu":
         menu.draw(canvas)
-    elif estado in ("jogando", "loja"):
+    elif estado in ("jogando", "loja", "inventario"):
         visiveis = [sala_atual, *
                     (nome for _, nome in mapa.vizinhas_verticais(sala_atual))]
         for nome in visiveis:
@@ -539,6 +551,8 @@ while True:
             aviso_habilidade.draw(canvas)
         if estado == "loja":
             loja.draw(canvas, sucata_total)
+        if estado == "inventario":
+            inventario.draw(canvas)
     elif estado == "pausa":
         menu_pausa.draw(canvas)
     apresentar(janela, canvas)
