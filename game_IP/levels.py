@@ -3,7 +3,7 @@ import tema
 from settings import (LARGURA, ALTURA, COR_CHAO, COR_PLATAFORMA,
                       LARGURA_SALA_LATERAL, MARGEM_ENTRADA, ALTURA_CHAO,
                       ESPESSURA_PAREDE, ALTURA_PORTA, COR_ANCORAGEM, COR_AGARRE)
-from inimigos import Patrulheiro, Atirador, Bombardeiro, Cacador, Kamikaze
+from inimigos import Patrulheiro, Atirador, Bombardeiro, Cacador, Kamikaze, Chefao
 
 P = ESPESSURA_PAREDE  # apelido curto, usado muito nos layouts abaixo
 ABERTURA_TORRE_CENTRAL = (LARGURA // 2 - 48, LARGURA // 2 + 48)
@@ -806,16 +806,13 @@ class Arena(Sala):
                 pg.Rect(400, 370, 160, 8),
                 pg.Rect(90, 380, 110, 8),
                 pg.Rect(760, 380, 110, 8),
+                # "tampa" da abertura: o player sobe por baixo e atravessa, mas o chefe
+                # pisa nela como se fosse chão (assim ele nunca cai no poço)
+                pg.Rect(inicio, chao, fim - inicio, 8),
             ],
-           inimigos=[
-                Atirador(P + 20, chao - 70, alcance=300),
-                Atirador(largura - P - 40, chao - 70, alcance=300),
-                Patrulheiro(250, chao - 30),
-                Cacador(700, chao - 30),
-                Bombardeiro(300, 250),
-                Bombardeiro(650, 250),
-                Kamikaze(340, chao - 14),  # um de cada lado da abertura central
-                Kamikaze(590, chao - 14),
-            ],
+            # sala exclusiva: o chefe nasce no lado direito, longe de quem chega pelo centro.
+            # ele só começa (e a barra grande só aparece) quando a sala passa a ser atualizada,
+            # ou seja, quando o player entra.
+            inimigos=[Chefao(830, chao - 70, vida=150)],
             saidas={"baixo": "poco"},
         )

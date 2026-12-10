@@ -1,13 +1,17 @@
 import pygame as pg
 import player
 from settings import (GRAVIDADE, LARGURA, ALTURA, VEL_MAX_QUEDA, COR_INIMIGO,
-                      VEL_INIMIGO, COR_ATIRADOR, COR_PROJETIL_INIMIGO,
-                      VEL_PROJETIL_INIMIGO, COR_BOMBARDEIRO, VEL_BOMBARDEIRO, COR_FAIXA_DANO,
-                      LARGURA_BARRA_INIMIGO, ALTURA_BARRA_INIMIGO,
-                      OFFSET_BARRA_INIMIGO, COR_BARRA_INIMIGO_FUNDO,
-                      COR_BARRA_INIMIGO_VIDA, COR_BARRA_INIMIGO_BORDA, TEMPO_ESPERA_FAIXA_INIMIGO,
-                      VEL_FAIXA_DANO_INIMIGO, COR_CACADOR, VEL_CACADOR, COR_KAMIKAZE, VEL_KAMIKAZE)
+                        VEL_INIMIGO, COR_ATIRADOR, COR_PROJETIL_INIMIGO,
+                        VEL_PROJETIL_INIMIGO, COR_BOMBARDEIRO, VEL_BOMBARDEIRO, COR_FAIXA_DANO,
+                        LARGURA_BARRA_INIMIGO, ALTURA_BARRA_INIMIGO,
+                        OFFSET_BARRA_INIMIGO, COR_BARRA_INIMIGO_FUNDO,
+                        COR_BARRA_INIMIGO_VIDA, COR_BARRA_INIMIGO_BORDA, TEMPO_ESPERA_FAIXA_INIMIGO,
+                        VEL_FAIXA_DANO_INIMIGO, COR_CACADOR, VEL_CACADOR, COR_KAMIKAZE, VEL_KAMIKAZE,
+                        FASE2_VIDA, FASE3_VIDA, TEMPO_INTRO, MULT_VEL, COOLDOWN_ATAQUE,
+                        PULO_CURTO, PULO_ALTO, VEL_INVESTIDA, COMPRIMENTO_LASER, ALCANCE_LAMINA,
+                        COR_LAMINA)    
 import math
+import random
 # fila de eventos de dano: (x, y, valor, critico). O main.py esvazia todo frame.
 eventos_dano = []
 #classe base para inimigos, servirá como base para variações
@@ -692,3 +696,396 @@ class Kamikaze(Inimigo):  # pequeno e rápido: avisa, corre em linha reta até o
 
         pg.draw.rect(tela, cor_atual, rect)
         self.draw_barra_vida(tela)
+
+class Chefao(Inimigo):  # chefe final: corre de um lado pro outro, usa laser, lâminas, investida e pulo esmagador
+    # estados: 'intro' -> 'correndo' -> (ataque) -> 'recuperando' -> 'correndo' ...
+    # ataques: laser (mira->trava->disparo), lâminas (golpe corpo a corpo), investida, pulo (onda de choque)
+    # 'atordoado': depois de bater na parede durante a investida (janela pra causar DANO DOBRADO)
+    # 'transicao': mudança de fase (invulnerável, solta uma rajada radial de projéteis)
+    FASE2_VIDA = FASE2_VIDA
+    FASE3_VIDA = FASE3_VIDA
+    TEMPO_INTRO = TEMPO_INTRO
+    MULT_VEL = MULT_VEL
+    COOLDOWN_ATAQUE = COOLDOWN_ATAQUE
+    PULO_CURTO = PULO_CURTO
+    PULO_ALTO = PULO_ALTO
+    VEL_INVESTIDA = VEL_INVESTIDA
+    COMPRIMENTO_LASER = COMPRIMENTO_LASER
+    ALCANCE_LAMINA = ALCANCE_LAMINA
+    COR_LAMINA = COR_LAMINA
+    _fonte = None
+    def __init__(self, x, y, vida=150, velocidade=170, nome="Beliarus Leal Duardo",
+                 distancia_ativacao=None, cor=(120, 20, 60)):
+        super().__init__(x, y, largura=44, altura=70, vida=vida, velocidade=velocidade, cor=cor)
+        self.nome = nome
+        self.distancia_ativacao = distancia_ativacao  # None = ativa assim que a sala começa a atualizá-lo; número = ativa quando o player chegar perto
+        self.ativado = False                          # a barra grande só aparece depois de ativado
+        self.CORES_FASE = (cor, (170, 40, 40), (235, 80, 20))
+        self.fase = 1
+        self.fase_pendente = False                    # receber_dano avisa que cruzou o limite de fase
+        self.estado = 'intro'
+        self.timer = self.TEMPO_INTRO
+        self.vida_exibida = 0.0                       # vida mostrada na barra (enche durante a intro)
+        self.cooldown_ataque = 1.2
+        self.tempo_correr = 1.0                       # tempo até inverter o sentido da corrida
+        self.ultimo_ataque = None                     # evita repetir o mesmo ataque duas vezes seguidas
+        self.flash = 0.0                              # pisca branco ao tomar dano
+        self.tempo = 0.0                              # relógio para animações
+        self.tremor_tela = 0.0                        # a main pode ler isso para tremer a câmera
+
+        self.dir_laser = pg.Vector2(1, 0)
+        self.fim_laser = None
+        self.vel_varredura = 0.0                      # graus/s que o laser gira enquanto dispara (fases 2 e 3)
+        self.lasers_restantes = 0
+        self.timer_dano_laser = 0.0
+
+        self.golpes_restantes = 0
+        self.acertou_golpe = False
+        self.dir_pulo = 1
+
+    #-------------------------------------------------- utilidades --------------------------------------------------
+    @property
+    def invulneravel(self):
+        return self.estado in ('intro', 'transicao')
+
+    def _fase_atual(self):
+        prop = self.vida / self.vida_maxima
+        if prop > self.FASE2_VIDA:
+            return 1
+        if prop > self.FASE3_VIDA:
+            return 2
+        return 3
+
+    def _olho(self):  # ponto de onde sai o laser
+        return pg.Vector2(self.rect.centerx, self.rect.top + 16)
+
+    def _mirar(self, player):  # vetor unitário do olho até o player
+        v = pg.Vector2(player.rect.center) - self._olho()
+        return v.normalize() if v.length() > 0 else pg.Vector2(self.direcao, 0)
+
+    def _calcular_fim_laser(self, solidos, passo=6):  # avança até bater em sólido, borda da sala ou alcance máximo
+        ponto = pg.Vector2(self._olho())
+        for _ in range(int(self.COMPRIMENTO_LASER // passo)):
+            ponto += self.dir_laser * passo
+            if not (0 <= ponto.x <= self.largura_mapa and 0 <= ponto.y <= self.altura_mapa):
+                break
+            if any(s.collidepoint(ponto) for s in solidos):
+                break
+        return ponto
+
+    def _hitbox_lamina(self):  # área do golpe na frente do chefe
+        x = self.rect.right if self.direcao == 1 else self.rect.left - self.ALCANCE_LAMINA
+        return pg.Rect(x, self.rect.top + 3, self.ALCANCE_LAMINA, self.rect.height - 6)
+
+    def _onda_de_choque(self, projeteis):  # duas ondas rasteiras: o player precisa pular
+        y = self.rect.bottom - 8
+        for sinal in (-1, 1):
+            x = self.rect.centerx + sinal * (self.rect.width // 2)
+            projeteis.append(ProjetilInimigo(x, y, sinal * 260, 0, raio=6, cor=(255, 150, 40), distancia_max=280))
+
+    def _rajada_radial(self, projeteis):  # anel de projéteis na troca de fase (mais projéteis a cada fase)
+        n = 8 + 4 * self.fase
+        c = pg.Vector2(self.rect.center)
+        for i in range(n):
+            d = pg.Vector2(1, 0).rotate(360 / n * i)
+            projeteis.append(ProjetilInimigo(c.x, c.y, d.x * 200, d.y * 200, raio=4, cor=(255, 90, 160), distancia_max=300))
+
+    #-------------------------------------------------- dano --------------------------------------------------
+    def receber_dano(self, qtd=1, critico=False):
+        if not self.vivo or self.invulneravel:
+            return  # na intro e na troca de fase não toma dano
+        if self.estado == 'atordoado':
+            qtd *= 2  # recompensa por fazer o chefe bater na parede
+            critico = True
+        super().receber_dano(qtd, critico)
+        self.flash = 0.08
+        if self.vivo and self._fase_atual() > self.fase:
+            self.fase_pendente = True
+
+    #-------------------------------------------------- IA --------------------------------------------------
+    def _voltar_correr(self):
+        self.estado = 'correndo'
+        self.cooldown_ataque = self.COOLDOWN_ATAQUE[self.fase - 1]
+        self.tempo_correr = random.uniform(0.9, 1.9)
+
+    def _iniciar_transicao(self, projeteis):
+        self.estado = 'transicao'
+        self.timer = 1.4
+        self.tremor_tela = 0.6
+        self._rajada_radial(projeteis)
+
+    def _escolher_ataque(self, player):
+        dist = self.distancia_para(player)
+        opcoes = []
+        if dist <= 120:
+            opcoes += ['lamina'] * 3    # player colado: corpo a corpo
+        else:
+            opcoes += ['investida'] * 2  # player longe: investida
+        opcoes += ['laser'] * 2
+        if self.fase >= 2:
+            opcoes.append('pulo')
+        opcoes_sem_repeticao = [o for o in opcoes if o != self.ultimo_ataque]
+        ataque = random.choice(opcoes_sem_repeticao or opcoes)
+        self.ultimo_ataque = ataque
+        self.olhar_para(player)
+
+        if ataque == 'laser':
+            self.estado = 'laser_mira'
+            self.timer = 0.8 - 0.15 * (self.fase - 1)       # tempo em que a mira ainda acompanha o player
+            self.lasers_restantes = 2 if self.fase == 3 else 1  # na fase 3 dispara dois lasers seguidos
+        elif ataque == 'lamina':
+            self.estado = 'lamina_prep'
+            self.timer = 0.45 - 0.08 * (self.fase - 1)
+            self.golpes_restantes = self.fase                # combo: 1, 2 ou 3 golpes
+        elif ataque == 'investida':
+            self.estado = 'invest_prep'
+            self.timer = 0.7 - 0.1 * (self.fase - 1)
+        elif ataque == 'pulo':
+            self.estado = 'pulo'
+            self.timer = 0.25                                # tempo mínimo no ar (evita "pousar" no mesmo frame)
+            self.dir_pulo = self.direcao
+            self.vel.y = -self.PULO_ALTO
+            self.no_chao = False
+
+    def _agir(self, dt, solidos, plataformas, player):  # define velocidades e efeitos contínuos de cada estado
+        e = self.estado
+        if e == 'intro':
+            self.vel.x = 0
+            self.vida_exibida = self.vida_maxima * (1 - max(0.0, self.timer) / self.TEMPO_INTRO)
+            self.vida_atrasada = self.vida_exibida  # sem faixa branca durante o enchimento
+            return
+        self.vida_exibida = self.vida
+
+        if e == 'correndo':
+            self.vel.x = self.direcao * self.velocidade * self.MULT_VEL[self.fase - 1]
+            if self.no_chao and not self.sensor_chao(solidos, plataformas):
+                self.direcao *= -1  # não cai em buraco
+            self.tempo_correr -= dt
+            if self.tempo_correr <= 0:  # vai e volta pela arena
+                self.direcao *= -1
+                self.tempo_correr = random.uniform(0.9, 1.9)
+                if self.no_chao and random.random() < 0.4:
+                    self.vel.y = -self.PULO_CURTO  # pulinho aleatório pra ficar imprevisível
+        elif e == 'laser_mira':
+            self.vel.x = 0
+            self.olhar_para(player)
+            self.dir_laser = self._mirar(player)  # ainda acompanha o player
+        elif e == 'laser_trava':
+            self.vel.x = 0  # mira travada: janela pra sair da linha
+        elif e == 'laser_disparo':
+            self.vel.x = 0
+            self.dir_laser = self.dir_laser.rotate(self.vel_varredura * dt)  # fases 2/3: o laser varre
+            self.fim_laser = self._calcular_fim_laser(solidos)
+            if (self.timer_dano_laser <= 0 and player.vivo
+                    and player.rect.clipline(tuple(self._olho()), tuple(self.fim_laser))):
+                player.receber_dano()
+                self.timer_dano_laser = 0.35
+        elif e == 'lamina_prep':
+            self.vel.x = 0
+        elif e == 'lamina_golpe':
+            self.vel.x = self.direcao * 260  # avança um pouco no golpe
+            if not self.acertou_golpe and player.vivo and self._hitbox_lamina().colliderect(player.rect):
+                player.receber_dano()
+                self.acertou_golpe = True
+        elif e == 'invest_prep':
+            self.vel.x = 0
+        elif e == 'investindo':
+            self.vel.x = self.direcao * self.VEL_INVESTIDA
+            if not self.acertou_golpe and player.vivo and self._hitbox_lamina().colliderect(player.rect):
+                player.receber_dano()
+                self.acertou_golpe = True
+        elif e == 'pulo':
+            self.vel.x = self.dir_pulo * self.velocidade * 1.6  # pula na direção em que estava olhando pro player
+        else:  # recuperando, atordoado, transicao
+            self.vel.x = 0
+
+    def _decidir(self, bateu, solidos, player, projeteis):  # transições de estado (depois do movimento)
+        e = self.estado
+        if e == 'intro':
+            if self.timer <= 0:
+                self._voltar_correr()
+        elif e == 'correndo':
+            if bateu:
+                self.direcao *= -1
+                self.tempo_correr = random.uniform(0.9, 1.9)
+            if self.cooldown_ataque <= 0 and player.vivo:
+                self._escolher_ataque(player)
+        elif e == 'laser_mira':
+            if self.timer <= 0:
+                self.estado = 'laser_trava'
+                self.timer = 0.5 if self.fase < 3 else 0.35
+                self.fim_laser = self._calcular_fim_laser(solidos)
+        elif e == 'laser_trava':
+            if self.timer <= 0:
+                self.estado = 'laser_disparo'
+                self.timer = 0.9
+                self.vel_varredura = (0, 50, 85)[self.fase - 1] * random.choice((-1, 1))
+        elif e == 'laser_disparo':
+            if self.timer <= 0:
+                self.lasers_restantes -= 1
+                self.fim_laser = None
+                if self.lasers_restantes > 0:  # segundo laser (fase 3)
+                    self.estado = 'laser_mira'
+                    self.timer = 0.45
+                else:
+                    self.estado = 'recuperando'
+                    self.timer = 0.5
+        elif e == 'lamina_prep':
+            if self.timer <= 0:
+                self.estado = 'lamina_golpe'
+                self.timer = 0.18
+                self.acertou_golpe = False
+                self.golpes_restantes -= 1
+        elif e == 'lamina_golpe':
+            if self.timer <= 0:
+                if self.golpes_restantes > 0:  # próximo golpe do combo, já virando pro player
+                    self.olhar_para(player)
+                    self.estado = 'lamina_prep'
+                    self.timer = 0.28
+                else:
+                    self.estado = 'recuperando'
+                    self.timer = 0.5
+        elif e == 'invest_prep':
+            if self.timer <= 0:
+                self.estado = 'investindo'
+                self.timer = 1.6
+                self.acertou_golpe = False
+        elif e == 'investindo':
+            if bateu:  # bateu na parede: fica tonto e vulnerável (dano dobrado)
+                self.estado = 'atordoado'
+                self.timer = 1.8
+                self.tremor_tela = 0.5
+            elif self.timer <= 0:
+                self.estado = 'recuperando'
+                self.timer = 0.6
+        elif e == 'pulo':
+            if self.no_chao and self.timer <= 0:  # pousou: onda de choque pros dois lados
+                self._onda_de_choque(projeteis)
+                self.tremor_tela = 0.3
+                self.estado = 'recuperando'
+                self.timer = 0.6
+        elif e in ('recuperando', 'atordoado', 'transicao'):
+            if self.timer <= 0:
+                self._voltar_correr()
+
+    def update(self, dt, solidos, plataformas, player, projeteis):
+        self.atualizar_barra_vida(dt)
+        self.tempo += dt
+        self.flash = max(0.0, self.flash - dt)
+        self.tremor_tela = max(0.0, self.tremor_tela - dt)
+        self.timer_dano_laser = max(0.0, self.timer_dano_laser - dt)
+        self.cooldown_ataque -= dt
+
+        #---- espera o player chegar (se configurado) ----
+        if not self.ativado:
+            if self.distancia_ativacao is None or self.distancia_para(player) <= self.distancia_ativacao:
+                self.ativado = True
+            else:
+                self.vel.x = 0
+                self.aplicar_gravidade(dt)
+                self.mover_e_colidir(dt, solidos, plataformas)
+                return
+        self.timer -= dt
+
+        #---- mudança de fase (interrompe qualquer ataque) ----
+        if self.fase_pendente and self.vivo:
+            self.fase_pendente = False
+            self.fase = self._fase_atual()
+            self._iniciar_transicao(projeteis)
+
+        #---- comportamento + física ----
+        self._agir(dt, solidos, plataformas, player)
+        self.aplicar_gravidade(dt)
+        bateu = self.mover_e_colidir(dt, solidos, plataformas)
+        self._decidir(bateu, solidos, player, projeteis)
+
+        if self.estado not in ('intro', 'transicao') and self.rect.colliderect(player.rect):
+            player.receber_dano()  # contato direto causa dano
+
+    #-------------------------------------------------- desenho --------------------------------------------------
+    def draw_barra_vida(self, tela):
+        pass  # o chefe não usa a barrinha pequena: ele tem a barra grande (draw_barra_chefe)
+
+    def _desenhar_laminas(self, tela, rect):
+        d = self.direcao
+        base = pg.Vector2(rect.centerx + d * (self.rect.width // 2 - 4), rect.centery)
+        if self.estado == 'lamina_prep':
+            comp, elev = 30, -34    # lâminas erguidas (aviso do golpe)
+        elif self.estado == 'lamina_golpe':
+            comp, elev = self.ALCANCE_LAMINA - 6, 12
+        elif self.estado in ('invest_prep', 'investindo'):
+            comp, elev = 46, 0
+        else:
+            comp, elev = 26, -8 + math.sin(self.tempo * 10) * 4
+        for desloc in (0, 16):  # duas lâminas, uma acima da outra
+            ponta = base + pg.Vector2(d * comp, elev + desloc - 8)
+            pg.draw.line(tela, self.COR_LAMINA, base + pg.Vector2(0, desloc - 8), ponta, 5)
+
+    def draw(self, tela):
+        e = self.estado
+        cor_atual = self.CORES_FASE[self.fase - 1]
+        if self.flash > 0:
+            cor_atual = (255, 255, 255)
+        elif e == 'atordoado':
+            cor_atual = (150, 150, 150)
+        elif e == 'transicao':
+            cor_atual = (255, 255, 255) if int(self.tempo * 20) % 2 == 0 else (255, 90, 160)
+
+        rect = self.rect.copy()
+        if e in ('intro', 'lamina_prep', 'invest_prep', 'laser_trava'):
+            rect.x += int(self.tempo * 70) % 3 - 1  # treme antes de atacar
+
+        #---- efeitos dos ataques (desenhados antes do corpo) ----
+        olho = self._olho()
+        if e == 'laser_mira':
+            pg.draw.line(tela, (255, 200, 90), olho, olho + self.dir_laser * 36, 1)
+        elif e == 'laser_trava' and self.fim_laser:
+            piscando = self.timer < 0.2
+            if not piscando or int(self.timer * 20) % 2 == 0:
+                pg.draw.line(tela, (255, 60, 60), olho, self.fim_laser, 2)
+        elif e == 'laser_disparo' and self.fim_laser:
+            pg.draw.line(tela, (255, 120, 40), olho, self.fim_laser, 9)
+            pg.draw.line(tela, (255, 255, 255), olho, self.fim_laser, 3)
+        elif e == 'invest_prep':
+            centro = pg.Vector2(self.rect.center)
+            pg.draw.line(tela, (255, 60, 60), centro, centro + pg.Vector2(self.direcao * 240, 0), 2)  # caminho da investida
+        elif e == 'lamina_golpe':
+            pg.draw.rect(tela, (255, 255, 255), self._hitbox_lamina(), 2)
+        elif e == 'investindo':
+            centro = pg.Vector2(self.rect.center)
+            pg.draw.line(tela, (255, 170, 90), centro, centro - pg.Vector2(self.direcao * 40, 0), 4)  # rastro
+
+        pg.draw.rect(tela, cor_atual, rect)
+        # olho: amarelo normal, vermelho quando vai usar o laser
+        cor_olho = (255, 40, 40) if e.startswith('laser') else (255, 230, 80)
+        pg.draw.rect(tela, cor_olho, (rect.centerx + self.direcao * 8 - 4, rect.top + 12, 8, 8))
+        self._desenhar_laminas(tela, rect)
+
+    def draw_barra_chefe(self, tela):  # barra grande: chame em coordenadas de TELA (HUD), não da câmera
+        if not self.ativado or not self.vivo:
+            return
+        if Chefao._fonte is None:
+            Chefao._fonte = pg.font.Font(None, 16)
+        larg_tela, alt_tela = tela.get_size()
+        largura = int(larg_tela * 0.7)
+        altura = 12
+        x = (larg_tela - largura) // 2
+        y = alt_tela - 28
+
+        prop_atual = max(0.0, min(self.vida_exibida / self.vida_maxima, 1.0))
+        prop_atrasada = max(0.0, min(self.vida_atrasada / self.vida_maxima, 1.0))
+
+        fundo = pg.Rect(x, y, largura, altura)
+        faixa = pg.Rect(x, y, round(largura * prop_atrasada), altura)
+        vida = pg.Rect(x, y, round(largura * prop_atual), altura)
+
+        pg.draw.rect(tela, (30, 10, 15), fundo)
+        pg.draw.rect(tela, (255, 255, 255), faixa)                      # faixa branca do dano recente
+        pg.draw.rect(tela, self.CORES_FASE[self.fase - 1], vida)          # vida (muda de cor a cada fase)
+        for limite in (self.FASE2_VIDA, self.FASE3_VIDA):                 # marcas onde começam as fases
+            mx = x + round(largura * limite)
+            pg.draw.line(tela, (20, 5, 10), (mx, y), (mx, y + altura), 2)
+        pg.draw.rect(tela, (240, 240, 240), fundo, 2)
+
+        texto = Chefao._fonte.render(f"{self.nome}  -  FASE {('I', 'II', 'III')[self.fase - 1]}", True, (240, 240, 240))
+        tela.blit(texto, (x, y - texto.get_height() - 4))
