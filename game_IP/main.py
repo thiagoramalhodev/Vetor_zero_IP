@@ -65,6 +65,8 @@ def caminho_som(nome):
 
 som_navegar = pg.mixer.Sound(caminho_som("navegar.mp3"))
 som_selecionar = pg.mixer.Sound(caminho_som("selecionar.mp3"))
+som_tiro = pg.mixer.Sound(caminho_som("tiro.mp3"))
+som_lamina = pg.mixer.Sound(caminho_som("lamina.mp3"))
 musica_atual = None
 
 
@@ -169,7 +171,11 @@ superficies = {
     nome: pg.Surface((sala.largura, sala.altura)).convert()
     for nome, sala in salas.items()
 }
-player = Player(56, 215)
+player = Player(
+    56, 215,
+    som_tiro=som_tiro,
+    som_lamina=som_lamina
+)
 menu = MenuPrincipal(
     "Vetor Zero", ["Jogar", "Sair"],
     logo="logo_vetor_zero.png")  # cria o menu
