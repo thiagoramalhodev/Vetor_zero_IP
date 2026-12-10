@@ -73,7 +73,8 @@ pausado = False # utilizado para freezar o jogo quando for minizado, pra n ficar
 
 # todas as salas do mapa, criadas uma vez só (assim cada sala guarda o seu estado,
 # ex: inimigos derrotados continuam derrotados ao voltar).
-salas = {
+def criar_salas():
+    return {
     "antecamara": AreaInicial(),
     "inicial": Level1(),
     "torre_central": TorreCentral(),
@@ -99,6 +100,15 @@ salas = {
     "terracos": Terracos(),
     **salas_subsolo(),
 }
+salas = criar_salas()
+
+
+# recria os inimigos de todas as salas (os mortos voltam e os vivos voltam ao lugar inicial)
+def reiniciar_inimigos():
+    novas = criar_salas()
+    for nome, sala in salas.items():
+        sala.inimigos = novas[nome].inimigos
+        sala.projeteis_inimigos.clear()
 
 NOMES_SALAS = {
     "antecamara": "Antecâmara",
@@ -251,15 +261,17 @@ while True:
             if evento.type == pg.MOUSEBUTTONDOWN and evento.button == 3:
                 player.lamina_clique_evento = True # garante clique direito rápido/toque de 2 dedos no touchpad
             # voo de desenvolvimento: só existe quando o jogo foi iniciado com --dev
+                        # morto: ENTER (depois da mensagem aparecer) volta para a Antecâmara, o início do jogo
             if (evento.type == pg.KEYDOWN and evento.key in (pg.K_RETURN, pg.K_KP_ENTER)
                     and not player.vivo and pode_reiniciar(tempo_morte)):
-                if sala_atual != sala_spawn:
-                    lista_textos.clear()
-                    textos_dano.clear()
-                    eventos_dano.clear()
-                sala_atual = sala_spawn
+                lista_textos.clear()
+                textos_dano.clear()
+                eventos_dano.clear()
+                sala_atual = sala_spawn = "antecamara"
                 levels = salas[sala_atual]
+                player.spawn.update(56, 215)  # o mesmo ponto do Player(56, 215) do começo
                 player.reviver()  # vida cheia, perde a armadura e volta ao spawn
+                reiniciar_inimigos()
                 anim_morte.reiniciar()
                 tempo_morte = 0
             if (MODO_DEV and evento.type == pg.KEYDOWN
@@ -309,7 +321,7 @@ while True:
             anim_morte.update(dt)
             player.vel.x = anim_morte.velocidade_cambaleio(tempo_morte, player.direcao)
             player.vel.y = min(player.vel.y + GRAVIDADE * dt, VEL_MAX_QUEDA)
-            player._mover(dt, solidos, plataformas, limite_esq, limite_dir)
+            player._mover(dt, solidos, plataformas, 0, levels.largura)
             player._atualizar_apoio(solidos, plataformas)
 
         # faixa de dano da barra de vida
@@ -324,6 +336,8 @@ while True:
             
         # --- TRANSIÇÃO ENTRE SALAS ---
         lado = levels.saida_cruzada(player.rect)
+        if not player.vivo and lado in ("esquerda", "direita"):
+            lado = None  # morto não atravessa portas (mudaria o ponto de spawn)
         if lado is not None:
             anterior = sala_atual
             sala_atual = levels.saidas[lado]
