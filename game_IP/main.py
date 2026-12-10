@@ -135,9 +135,9 @@ NOMES_SALAS = {
     "abobada": "Abóbada",
     "santuario": "Santuário",
 }
-TESTE_CHEFE = True   # TESTE DO CHEFE - TRUE PARA TESTAR
+TESTE_CHEFE = False   # TESTE DO CHEFE - TRUE PARA TESTAR
 
-sala_atual = sala_spawn = "arena" if TESTE_CHEFE else "antecamara"
+sala_atual  = sala_spawn = "arena" if TESTE_CHEFE else "antecamara"
 levels = salas[sala_atual]  # sala onde o player está agora
 mapa = Mapa(salas, sala_atual)
 superficies = {
