@@ -10,7 +10,9 @@ from settings import (COR_TEXTO_DANO, TEMPO_TEXTO_DANO, VEL_TEXTO_DANO,
                       COR_TEXTO_CRITICO, TEMPO_TEXTO_CRITICO, VEL_TEXTO_CRITICO)
 from inimigos import eventos_dano
 from hud import HUD, TextoFlutuante, AvisoHabilidade
-from colecionaveis import Sucata, Cura, Armadura, criar_gancho, criar_garras
+from colecionaveis import Sucata, SucataSolta, Cura, Armadura, criar_gancho, criar_garras
+from npcs import Mercador
+from loja import Loja
 from menu import MenuPrincipal
 from mapa import Mapa, OPOSTO
 from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerdaCima,
@@ -18,8 +20,7 @@ from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerda
                     Posto, Mirante, Passarela, Relicario, SalaMercador, TorreCentral,
                     salas_subsolo, CorredorGancho, Recanto, Poco, Arena)
 from player import Player
-from settings import (LARGURA, ALTURA, FPS, COR_FUNDO, MODO_DEV, COR_VOO,
-                      ARMADURA_DURABILIDADE, COR_ARMADURA, MSG_ARMADURA_QUEBROU, HITSTOP_ESCALA)
+from settings import (LARGURA, ALTURA, FPS, COR_FUNDO, MODO_DEV, COR_VOO, ARMADURA_DURABILIDADE, COR_ARMADURA, MSG_ARMADURA_QUEBROU, HITSTOP_ESCALA, DROP_SUCATA, TAM_COLETAVEL, ALTURA_NPC, ALTURA_CHAO)
 import random
 import pygame as pg
 import os
@@ -149,26 +150,18 @@ menu = MenuPrincipal(
 menu_pausa = MenuPrincipal("PAUSA", ["Continuar Jogando", "Sair"])  # sem logo
 estado = "menu"  # começa no menu
 
-# itens de teste na tela inicial (antecâmara), tudo no chão perto de onde o player nasce.
-# depois a gente espalha cada um pelas salas certas
+# item que vão servir como mecanismo de troca
 # Sucata (moeda de troca)
 sucatas_por_sala = {nome: [] for nome in salas}
-sucatas_por_sala["antecamara"] = [
-    Sucata(210, 234),
-    Sucata(230, 234),  # coladinha na outra, pra testar os textos empilhando
-    Sucata(260, 234),
-]
 lista_sucatas = sucatas_por_sala[sala_atual]
 
 # cura (só é pega quando a vida não está cheia)
 curas_por_sala = {nome: [] for nome in salas}
-curas_por_sala["antecamara"] = [Cura(160, 234)]
 lista_curas = curas_por_sala[sala_atual]
 
 # armadura (só é pega quando o player está sem armadura).
 # ela é mais alta (14 px), então o y sobe pra ela ficar em cima do chão (250)
 armaduras_por_sala = {nome: [] for nome in salas}
-armaduras_por_sala["antecamara"] = [Armadura(110, 234)]
 lista_armaduras = armaduras_por_sala[sala_atual]
 
 # itens de habilidade: cada um existe uma vez por partida (ao pegar, sai da lista;
@@ -195,6 +188,11 @@ hud = HUD()  # cria o objeto HUD (a fonte é criada aqui dentro, uma vez só)
 minimapa = Minimapa(mapa)
 tempo_hitstop = 0  # tempo restante da travada curta ao acertar golpe corpo a corpo
 
+# cria o objeto da loja
+loja = Loja(hud.fonte)
+# definem os NPCs de cada sala. o mercador fica no chão da sala dele, à esquerda do balcão
+npcs_por_sala = {nome: [] for nome in salas}
+npcs_por_sala["mercador"] = [Mercador(110, ALTURA - ALTURA_CHAO - ALTURA_NPC, hud.fonte)]
 
 # cria o texto flutuante em cima do item que foi pego.
 # se já tiver outro texto no mesmo lugar (ex: duas sucatas coladas),
@@ -212,6 +210,14 @@ def criar_texto_flutuante(lista, item, fonte, largura_sala):
                 bater_texto = True  # confere de novo, pode ter batido em outro
 
     lista.append(novo_texto)
+
+# solta as sucatas de um inimigo ao morrer. a quantidade é sorteada entre o mínimo e o máximo do tipo do inimigo (DROP_SUCATA, no settings)
+def soltar_sucata(inimigo):
+    minimo, maximo = DROP_SUCATA.get(type(inimigo).__name__, (1, 1))
+    for _ in range(random.randint(minimo, maximo)):
+        sucatas_por_sala[sala_atual].append(SucataSolta(
+            inimigo.rect.centerx - TAM_COLETAVEL // 2,
+            inimigo.rect.centery - TAM_COLETAVEL // 2))
 
 
 # sequencia lógica da run do jogo: eventos -> atualização das lógicas -> desenhamento -> disposição do que foi desenhado.
@@ -254,6 +260,12 @@ while True:
             if evento.type == pg.KEYDOWN and evento.key == pg.K_ESCAPE:
                 estado = "pausa"
                 menu_pausa.indice = 0
+            # evento que ao clicar em F perto do mercador, abre a loja
+            if evento.type == pg.KEYDOWN and evento.key == pg.K_f:
+                for npc in npcs_por_sala[sala_atual]:
+                    if npc.perto:
+                        estado = "loja"
+                        loja.abrir()
             if evento.type == pg.MOUSEBUTTONDOWN and evento.button == 3:
                 # garante clique direito rápido/toque de 2 dedos no touchpad
                 player.lamina_clique_evento = True
@@ -272,6 +284,13 @@ while True:
             elif acao == "Sair":
                 pg.quit()
                 sys.exit()
+
+        elif estado == "loja":
+            acao = loja.processar_evento(evento)
+            if acao == "fechar":
+                estado = "jogando"
+            elif acao == "comprar":
+                sucata_total -= loja.comprar(player, sucata_total)
 
     # so atualiza os eventos do jogo enquanto o jogador estiver jogando de fato.
     dt_jogo = dt
@@ -329,6 +348,10 @@ while True:
             if not inimigo.vivo:
                 # remove inimigo morto da lista de inimigos
                 levels.inimigos.remove(inimigo)
+                # só solta sucata se morreu por dano (vida zerada).
+                # o kamikaze que explode sozinho no player não solta
+                if inimigo.vida <= 0:
+                    soltar_sucata(inimigo)
         for proj in levels.projeteis_inimigos:
             proj.update(dt_jogo, levels.solidos, player,
                         levels.largura, levels.altura)
@@ -344,6 +367,10 @@ while True:
             levels = salas[sala_atual]
             player.respawn()
         lista_sucatas = sucatas_por_sala[sala_atual]
+
+        # as sucatas soltas pelos inimigos caem até o chão
+        for sucata in lista_sucatas:
+            sucata.update(dt_jogo, levels.solidos, levels.plataformas, levels.altura)
 
         # --- COLETA DE SUCATA ---
         # Passa por cada sucata da lista, uma de cada vez.
@@ -405,6 +432,10 @@ while True:
         lista_armaduras = nova_lista_armaduras
         armaduras_por_sala[sala_atual] = lista_armaduras
 
+        # --- NPCs: só marca se o player está perto o bastante pra falar ---
+        for npc in npcs_por_sala[sala_atual]:
+            npc.update(player)
+
         # --- COLETA DOS ITENS DE HABILIDADE (gancho e garras) ---
         for item in itens_por_sala[sala_atual]:
             item.update(dt)
@@ -463,7 +494,7 @@ while True:
 
     if estado == "menu":
         menu.draw(canvas)
-    elif estado == "jogando":
+    elif estado in ("jogando", "loja"):
         visiveis = [sala_atual, *
                     (nome for _, nome in mapa.vizinhas_verticais(sala_atual))]
         for nome in visiveis:
@@ -478,6 +509,8 @@ while True:
                     cura.draw(mundo)
                 for armadura in armaduras_por_sala[nome]:
                     armadura.draw(mundo)
+                for npc in npcs_por_sala[nome]:
+                    npc.draw(mundo)
                 for item in itens_por_sala[nome]:
                     item.draw(mundo)
                 canvas.blit(
@@ -504,6 +537,8 @@ while True:
             canvas.blit(aviso, (6, ALTURA - 6 - aviso.get_height()))
         if aviso_habilidade is not None:
             aviso_habilidade.draw(canvas)
+        if estado == "loja":
+            loja.draw(canvas, sucata_total)
     elif estado == "pausa":
         menu_pausa.draw(canvas)
     apresentar(janela, canvas)

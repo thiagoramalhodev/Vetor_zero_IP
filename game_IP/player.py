@@ -1071,36 +1071,43 @@ class Player:
             pg.draw.rect(tela, COR_TIRO, barra)
 
         rect_tela = self.rect.move(deslocamento)
-        # pisca enquanto está invencível depois de levar dano (vem da main)
-        piscando_invisivel = self.tempo_invencivel > 0 and int(
-            self.tempo_invencivel * 10) % 2 == 0
-        if not piscando_invisivel:
-            img = self.anims[self.anim_nome].imagem
-            if self.direcao == -1:
-                img = pg.transform.flip(img, True, False)
-            x = rect_tela.centerx - img.get_width() // 2
-            y = rect_tela.bottom - self.pe_y
-            tela.blit(img, (x, y))
-        # armadura equipada: o personagem ganha um contorno azul e um leve tom azulado.
-        # tudo sai do próprio sprite, então se adapta ao corpo em qualquer animação
-        # e também quando ele vira de lado
+
+        img = self.anims[self.anim_nome].imagem
+        if self.direcao == -1:
+            img = pg.transform.flip(img, True, False)
+
+        x = rect_tela.centerx - img.get_width() // 2
+        y = rect_tela.bottom - self.pe_y
+
+        # armadura equipada: aura azul ao redor do personagem
         if self.armadura > 0:
-            chave = (self.anim_nome,
-                     self.anims[self.anim_nome].indice, self.direcao)
+            chave = (self.anim_nome, self.anims[self.anim_nome].indice, self.direcao)
+
             if chave not in self.cache_armadura:
-                # a máscara é a silhueta do sprite (onde tem pixel e onde não tem)
                 mascara = pg.mask.from_surface(img)
-                silhueta = mascara.to_surface(setcolor=COR_ARMADURA_BORDA,
-                                              unsetcolor=(0, 0, 0, 0))
-                corpo = img.copy()
-                # soma o azul
-                corpo.fill(TOM_ARMADURA, special_flags=pg.BLEND_RGB_ADD)
-                self.cache_armadura[chave] = (silhueta, corpo)
-            # a imagem agora é a azulada
-            silhueta, img = self.cache_armadura[chave]
-            # a silhueta é colada 1 px pra cada lado, por baixo do sprite: sobra o contorno
-            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-                tela.blit(silhueta, (x + dx, y + dy))
+
+                aura = mascara.to_surface(
+                    setcolor=(*COR_ARMADURA_BORDA, 65),
+                    unsetcolor=(0, 0, 0, 0)
+                )
+
+                self.cache_armadura[chave] = aura
+
+            aura = self.cache_armadura[chave]
+
+            # espalha a silhueta ao redor do sprite para criar a aura
+            for dx, dy in (
+                (-3, 0), (3, 0), (0, -3), (0, 3),
+                (-2, -2), (2, -2), (-2, 2), (2, 2),
+                (-4, 0), (4, 0), (0, -4), (0, 4)
+            ):
+                tela.blit(aura, (x + dx, y + dy))
+
+        # sprite original, sem alteração de cor
+        piscando_invisivel = self.tempo_invencivel > 0 and int(self.tempo_invencivel * 10) % 2 == 0
+
+        if not piscando_invisivel:
+            tela.blit(img, (x, y))
         if self.lamina_tempo > 0:
             self._desenhar_feixe_lamina(tela, rect_tela)
         if MOSTRAR_HITBOX:

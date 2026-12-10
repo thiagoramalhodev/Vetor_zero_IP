@@ -168,6 +168,26 @@ MSG_GARRAS = "Garras obtidas!"
 DICA_GARRAS = "Segure a direção contra paredes marcadas. W sobe, S desce."
 TEMPO_AVISO_HABILIDADE = 4.5  # segundos que a instrução fica na tela
 
+# Drop da sucata: quando um inimigo morre por dano ele solta de um valor mínimo e máximo de sucatas, sendo representadas, respectivamente por tuplas.
+# a chave do dicionario do drop das sucaras é o nome da classe do inimigo no arquivo inimigos.py
+DROP_SUCATA = {
+    "Kamikaze": (1, 1),
+    "Atirador": (2, 2),
+    "Patrulheiro": (2, 3),
+    "Bombardeiro": (2, 3),
+    "Cacador": (3, 4),
+}
+DROP_PULO = -140     # define um impulso pra cima quando a sucata sai do inimigo quando ele morrer
+DROP_ESPALHA = 60    # espalha aleatoriamente as sucatas pra um lado ou pro outro (px/s), pra não nascerem empilhadas
+
+# Mercador (NPC que troca sucata por itens)
+CUSTO_CURA = 3 # define o custo para se obter a cura
+CUSTO_ARMADURA = 6 # define o custo para se obter a armadura
+COR_MERCADOR = (200, 160, 90)   # define um placeholder para o mercador
+LARGURA_NPC = 20
+ALTURA_NPC = 34
+ALCANCE_INTERACAO = 48   # distância em px do mercador em realação ao player para aparecer a a disponbilidade de falr com o mercador ao aperat "F"
+
 # texto flutuante (aparece ao coletar um item)
 TEMPO_TEXTO = 2 # quanto tempo o texto fica na tela
 VEL_TEXTO = 30 # quão rápido ele sobe
