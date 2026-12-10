@@ -8,10 +8,11 @@ customizado/feito nas outras será organizado e executado.
 from minimapa import Minimapa
 from settings import (COR_TEXTO_DANO, TEMPO_TEXTO_DANO, VEL_TEXTO_DANO,
                       COR_TEXTO_CRITICO, TEMPO_TEXTO_CRITICO, VEL_TEXTO_CRITICO)
-from inimigos import eventos_dano
+from inimigos import eventos_dano, Chefao
 from hud import HUD, TextoFlutuante, AvisoHabilidade
 from colecionaveis import Sucata, Cura, Armadura, criar_gancho, criar_garras
 from menu import MenuPrincipal
+from cutscene import Cutscene
 from mapa import Mapa, OPOSTO
 from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerdaCima,
                     SalaEsquerdaBaixo, SalaDireitaCima, SalaDireitaBaixo, Galeria, Terracos,
@@ -136,17 +137,22 @@ NOMES_SALAS = {
     "santuario": "Santuário",
 }
 
-sala_atual = sala_spawn = "antecamara"
+TESTE_CHEFE = True   # TESTE DO CHEFE - TRUE PARA TESTAR
+
+sala_atual = sala_spawn = "arena" if TESTE_CHEFE else "antecamara"
 levels = salas[sala_atual]  # sala onde o player está agora
 mapa = Mapa(salas, sala_atual)
 superficies = {
     nome: pg.Surface((sala.largura, sala.altura)).convert()
     for nome, sala in salas.items()
 }
-player = Player(56, 215)
+player = Player(120, 470) if TESTE_CHEFE else Player(56, 215)
+if TESTE_CHEFE:
+    player.vida_maxima = player.vida = 999   # não morrer enquanto testa
 menu = MenuPrincipal(
     "Vetor Zero", ["Jogar", "Sair"], logo="logo_vetor_zero.png")  # cria o menu
 menu_pausa = MenuPrincipal("PAUSA", ["Continuar Jogando", "Sair"])  # sem logo
+cutscene_inicial = Cutscene("bullseye_cutscene_frames")
 estado = "menu"  # começa no menu
 
 # itens de teste na tela inicial (antecâmara), tudo no chão perto de onde o player nasce.
@@ -246,10 +252,17 @@ while True:
         if estado == "menu":
             acao = menu.processar_evento(evento)
             if acao == "Jogar":
-                estado = "jogando"
+                if cutscene_inicial.tem_frames:
+                    cutscene_inicial.reset()
+                    estado = "cutscene"
+                else:
+                    estado = "jogando"
             elif acao == "Sair":
                 pg.quit()
                 sys.exit()
+        elif estado == "cutscene":
+            if cutscene_inicial.processar_evento(evento):
+                estado = "jogando"
         elif estado == "jogando":
             if evento.type == pg.KEYDOWN and evento.key == pg.K_ESCAPE:
                 estado = "pausa"
@@ -275,11 +288,17 @@ while True:
 
     # so atualiza os eventos do jogo enquanto o jogador estiver jogando de fato.
     dt_jogo = dt
-    if not pausado and estado == "jogando":
+    if not pausado and estado == "cutscene":
+        cutscene_inicial.update(dt)
+        if cutscene_inicial.terminou:
+            estado = "jogando"
+    elif not pausado and estado == "jogando":
         if tempo_hitstop > 0:
             dt_jogo = dt * HITSTOP_ESCALA  # cena quase congelada durante o hit stop
             tempo_hitstop = max(0, tempo_hitstop - dt)
 
+        if hasattr(levels, "atualizar_arena") and levels.atualizar_arena(player):
+            mapa.atualizar_colisoes(sala_atual)
         limite_esq, limite_dir = levels.limites_x()
         solidos, plataformas = mapa.colisoes(sala_atual)
         player.update(dt_jogo, solidos, plataformas, limite_esq, limite_dir,
@@ -459,6 +478,12 @@ while True:
         camera = mapa.camera(sala_atual, player.rect)
 
     # --- DESENHO ---
+    if estado == "cutscene":
+        # desenha direto na janela para manter a nitidez 960x540 dos diálogos
+        cutscene_inicial.draw(janela)
+        pg.display.flip()
+        continue
+
     canvas.fill(COR_FUNDO)  # desenha essa cor base para toda a tela
 
     if estado == "menu":
@@ -495,6 +520,10 @@ while True:
         nome_sala = NOMES_SALAS.get(
             sala_atual, sala_atual.replace("_", " ").title())
         hud.desenhar_nome_sala(canvas, nome_sala)
+        # barra de vida grande do chefe (fixa na tela, por cima do mundo)
+        for inimigo in levels.inimigos:
+            if isinstance(inimigo, Chefao):
+                inimigo.draw_barra_chefe(canvas)
         # minimapa no canto superior direito; segurando Tab ele expande.
         # só muda o desenho: o jogo continua rodando e respondendo aos controles.
         mapa_expandido = pg.key.get_pressed()[pg.K_TAB]
