@@ -4,7 +4,7 @@ from settings import (COR_HUD_TEXTO, TAM_FONTE_HUD, MARGEM_HUD,
                       COR_SUCATA, TAM_ICONE_HUD, TEMPO_TEXTO, VEL_TEXTO,COR_RETRATO, COR_HUD_FUNDO, ESPACO_HUD,
                       COR_BARRA_VIDA, COR_BARRA_ARMADURA, COR_FAIXA_DANO,
                       TEMPO_ESPERA_FAIXA, VEL_FAIXA_DANO, VIDA_MAXIMA,
-                      LARGURA, ALTURA, TEMPO_AVISO_HABILIDADE, ACRESCIMO_FONTE_CRITICO, ESPACO_BARRA_VIDA, ESPACO_BARRA_ARMADURA, ESPACO_MOLDURA, TAM_MOLDURA_RETRATO, ALTURA_MOLDURA_BARRA, Y_BARRA_VIDA, Y_BARRA_ARMADURA, Y_ICONE_SUCATA)
+                      LARGURA, ALTURA, TEMPO_AVISO_HABILIDADE, ACRESCIMO_FONTE_CRITICO, ESPACO_BARRA_VIDA, ESPACO_BARRA_ARMADURA, ESPACO_MOLDURA, TAM_MOLDURA_RETRATO, ALTURA_MOLDURA_BARRA, Y_BARRA_VIDA, Y_BARRA_ARMADURA, Y_ICONE_SUCATA, ATALHOS_HUD, COR_TECLA_ATALHO)
 
 
 # pasta onde ficam as imagens do HUD: assets/hud/
@@ -47,6 +47,47 @@ class HUD:
         self.vida_atrasada = VIDA_MAXIMA
         self.vida_anterior = VIDA_MAXIMA  # para perceber quando a vida caiu
         self.espera_faixa = 0             # tempo da pausa antes de descer para a vida atual
+
+        # dicas de atalhos (canto inferior direito). as duas versões são montadas
+        # uma vez só aqui, o draw só desenha a pronta
+        self.mostrar_atalhos = True
+        self.img_atalhos = self._montar_atalhos(ATALHOS_HUD)
+        self.img_atalhos_minimo = self._montar_atalhos([("H", "Dicas")])
+
+    # junta os atalhos numa imagem só, com fundo escuro. a tecla fica amarela e o texto claro
+    def _montar_atalhos(self, atalhos):
+        pedacos = []
+        for tecla, descricao in atalhos:
+            pedacos.append(self.fonte.render(tecla, False, COR_TECLA_ATALHO))
+            pedacos.append(self.fonte.render(descricao, False, COR_HUD_TEXTO))
+        espaco_tecla = 3               # espaço entre a tecla e o que ela faz
+        espaco_item = 3 * ESPACO_HUD   # espaço entre um atalho e o próximo
+        largura = 0
+        for i, img in enumerate(pedacos):
+            largura += img.get_width()
+            largura += espaco_tecla if i % 2 == 0 else espaco_item
+        largura -= espaco_item
+        altura = max(img.get_height() for img in pedacos)
+        imagem = pg.Surface((largura + 2 * ESPACO_HUD, altura + 2 * ESPACO_HUD), pg.SRCALPHA)
+        imagem.fill((*COR_HUD_FUNDO, 190))
+        x = ESPACO_HUD
+        for i, img in enumerate(pedacos):
+            imagem.blit(img, (x, ESPACO_HUD))
+            x += img.get_width() + (espaco_tecla if i % 2 == 0 else espaco_item)
+        return imagem
+
+    # H liga/desliga o texto de atalhos (o main.py chama)
+    def alternar_atalhos(self):
+        self.mostrar_atalhos = not self.mostrar_atalhos
+
+    # desenha as dicas no canto inferior DIREITO, logo acima da caixa com o nome da sala
+    def desenhar_atalhos(self, tela):
+        imagem = self.img_atalhos if self.mostrar_atalhos else self.img_atalhos_minimo
+        altura_caixa_nome = self.fonte.get_height() + 2 * ESPACO_HUD
+        x = tela.get_width() - MARGEM_HUD - imagem.get_width()
+        y = (tela.get_height() - MARGEM_HUD - altura_caixa_nome
+             - ESPACO_HUD // 2 - imagem.get_height())
+        tela.blit(imagem, (x, y))
 
     # roda todo frame (o main.py chama). cuida só da vida atrasada.
     def update(self, dt, vida):

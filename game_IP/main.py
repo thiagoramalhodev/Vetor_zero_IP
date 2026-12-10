@@ -274,6 +274,9 @@ while True:
             if evento.type == pg.KEYDOWN and evento.key == pg.K_i and player.vivo:
                 estado = "inventario"
                 inventario.abrir()
+            # evento que, ao clicar em H, esconde ou mostra as dicas de atalhos
+            if evento.type == pg.KEYDOWN and evento.key == pg.K_h:
+                hud.alternar_atalhos()
             if evento.type == pg.MOUSEBUTTONDOWN and evento.button == 3:
                 # garante clique direito rápido/toque de 2 dedos no touchpad
                 player.lamina_clique_evento = True
@@ -540,10 +543,15 @@ while True:
         nome_sala = NOMES_SALAS.get(
             sala_atual, sala_atual.replace("_", " ").title())
         hud.desenhar_nome_sala(canvas, nome_sala)
+
         # minimapa no canto superior direito; segurando Tab ele expande.
         # só muda o desenho: o jogo continua rodando e respondendo aos controles.
         mapa_expandido = pg.key.get_pressed()[pg.K_TAB]
         minimapa.draw(canvas, sala_atual, player.rect, mapa_expandido)
+        # dicas de atalhos no canto inferior direito. enquanto a caixa de instrução de
+        # um item de habilidade está na tela, as dicas somem pra não ficar uma em cima da outra
+        if aviso_habilidade is None:
+            hud.desenhar_atalhos(canvas)
         if player.voando:
             aviso = hud.fonte.render("VOO (0)", False, COR_VOO)
             canvas.blit(aviso, (6, ALTURA - 6 - aviso.get_height()))

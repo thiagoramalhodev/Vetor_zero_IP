@@ -265,3 +265,13 @@ ACRESCIMO_FONTE_CRITICO = 6   # quanto a fonte do crítico é maior que a do HUD
 
 CHANCE_CRITICO = 0.15         # 15% de chance
 MULT_CRITICO = 2              # dano dobrado no crítico
+
+# Dicas de atalhos (canto inferior direito, acima do nome da sala). H esconde/mostra.
+# cada item é (tecla, o que faz). pra adicionar outro atalho é só pôr mais uma linha aqui.
+ATALHOS_HUD = [
+    ("I", "Abrir inventário"),
+    ("TAB", "Mapa"),
+    ("ESC", "Pausa"),
+    ("H", "Ocultar dicas"),
+]
+COR_TECLA_ATALHO = (255, 210, 80)  # cor da tecla (amarelo)
