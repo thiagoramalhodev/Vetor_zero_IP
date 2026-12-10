@@ -13,8 +13,9 @@ import sys
 os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
 import pygame as pg
 import random
-from settings import (LARGURA, ALTURA, FPS, COR_FUNDO, MODO_DEV, COR_VOO, ARMADURA_DURABILIDADE, COR_ARMADURA, MSG_ARMADURA_QUEBROU, HITSTOP_ESCALA)
+from settings import (LARGURA, ALTURA, FPS, COR_FUNDO, MODO_DEV, COR_VOO, ARMADURA_DURABILIDADE, COR_ARMADURA, MSG_ARMADURA_QUEBROU, HITSTOP_ESCALA, GRAVIDADE, VEL_MAX_QUEDA)
 from player import Player
+from morte import AnimacaoMorte, TelaMorte, pode_reiniciar
 from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerdaCima,
                     SalaEsquerdaBaixo, SalaDireitaCima, SalaDireitaBaixo, Galeria, Terracos,
                     Posto, Mirante, Passarela, Relicario, SalaMercador, TorreCentral,
@@ -135,6 +136,10 @@ superficies = {
     for nome, sala in salas.items()
 }
 player = Player(56, 215)
+_ref_morte = player.anims["idle" if "idle" in player.anims else "run"].frames[0]
+anim_morte = AnimacaoMorte(_ref_morte)
+tela_morte = TelaMorte()
+tempo_morte = 0  # há quanto tempo o player está morto (s); zera ao reiniciar
 menu = MenuPrincipal("Vetor Zero", ["Jogar", "Sair"], logo="logo_vetor_zero.png")  # cria o menu
 menu_pausa = MenuPrincipal("PAUSA", ["Continuar Jogando", "Sair"]) # sem logo
 estado = "menu" # começa no menu
@@ -246,6 +251,17 @@ while True:
             if evento.type == pg.MOUSEBUTTONDOWN and evento.button == 3:
                 player.lamina_clique_evento = True # garante clique direito rápido/toque de 2 dedos no touchpad
             # voo de desenvolvimento: só existe quando o jogo foi iniciado com --dev
+            if (evento.type == pg.KEYDOWN and evento.key in (pg.K_RETURN, pg.K_KP_ENTER)
+                    and not player.vivo and pode_reiniciar(tempo_morte)):
+                if sala_atual != sala_spawn:
+                    lista_textos.clear()
+                    textos_dano.clear()
+                    eventos_dano.clear()
+                sala_atual = sala_spawn
+                levels = salas[sala_atual]
+                player.reviver()  # vida cheia, perde a armadura e volta ao spawn
+                anim_morte.reiniciar()
+                tempo_morte = 0
             if (MODO_DEV and evento.type == pg.KEYDOWN
                     and evento.key in (pg.K_0, pg.K_KP0)):
                 player.alternar_voo()
@@ -274,10 +290,27 @@ while True:
                       ancoragens=levels.pontos_ancoragem(),
                       agarres=mapa.agarres(sala_atual), inimigos=levels.inimigos)
 
+        if pg.key.get_pressed()[pg.K_k]:
+            player.receber_dano(999)
+
         if player.pedido_hitstop > 0:
             tempo_hitstop = max(tempo_hitstop, player.pedido_hitstop)
             player.pedido_hitstop = 0
             dt_jogo = dt * HITSTOP_ESCALA # já aplica a travada no frame do impacto
+
+        if not player.vivo:
+            if tempo_morte == 0:  # primeiro frame morto: solta tudo e começa a queda
+                anim_morte.reiniciar()
+                player.soltar_gancho()
+                player.agarrado = 0
+                player.dashando = False
+                player.impulso = False
+            tempo_morte += dt
+            anim_morte.update(dt)
+            player.vel.x = anim_morte.velocidade_cambaleio(tempo_morte, player.direcao)
+            player.vel.y = min(player.vel.y + GRAVIDADE * dt, VEL_MAX_QUEDA)
+            player._mover(dt, solidos, plataformas, limite_esq, limite_dir)
+            player._atualizar_apoio(solidos, plataformas)
 
         # faixa de dano da barra de vida
         hud.update(dt, player.vida)
@@ -321,7 +354,7 @@ while True:
             proj.update(dt_jogo, levels.solidos, player, levels.largura, levels.altura)
         levels.projeteis_inimigos[:] = [p for p in levels.projeteis_inimigos if p.ativo]
 
-        if player.respawn_pendente or player.rect.top > levels.altura + 200:
+        if player.vivo and (player.respawn_pendente or player.rect.top > levels.altura + 200):
             if sala_atual != sala_spawn:
                 lista_textos.clear()
                 textos_dano.clear()
@@ -464,7 +497,10 @@ while True:
                 canvas.blit(mundo, (limites.x - camera.x, limites.y - camera.y))
         ox, oy = mapa.origens[sala_atual]
         deslocamento = (ox - camera.x, oy - camera.y)
-        player.draw(canvas, deslocamento)
+        if player.vivo or not anim_morte.disponivel:
+            player.draw(canvas, deslocamento)
+        else:
+            anim_morte.draw(canvas, player.rect.move(deslocamento), player.direcao)
         for texto in lista_textos:
             texto.draw(canvas, deslocamento)
         for texto in textos_dano:
@@ -482,6 +518,8 @@ while True:
             canvas.blit(aviso, (6, ALTURA - 6 - aviso.get_height()))
         if aviso_habilidade is not None:
             aviso_habilidade.draw(canvas)
+        if not player.vivo:  # por cima de tudo: véu escuro + "VOCÊ MORREU"
+            tela_morte.draw(canvas, tempo_morte)
     elif estado == "pausa":
         menu_pausa.draw(canvas)
     apresentar(janela, canvas)
