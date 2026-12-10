@@ -18,8 +18,8 @@
 ---
 
 ## Ferramentas Utilizadas
-- Linguagem usada: Python
-- Bibliotecas: Pygame e math
+- Linguagem usada: Python.
+- Bibliotecas: Pygame, math, os, pathlib, random e sys.
 
 ---
 
