@@ -19,7 +19,7 @@
 
 ## Ferramentas Utilizadas
 - Linguagem usada: Python
-- Bibliotecas: Pygame
+- Bibliotecas: Pygame e math
 
 ---
 
@@ -33,16 +33,29 @@
 ---
 
 ## Conceitos Aprendidos em Sala
-*conteúdo aqui*
+- Condicionais
+- Iteradores
+- Listas
+- Tuplas
+- Funções
+- Dicionários
+- Recursão
+- POO (Programação Orientada à Objetos)
 
 ---
 
 ## Desafios Enfrentados
-*conteúdo aqui*
+- Bugs e mais bugs conforme o desenvolvimento do jogo foi rolando.
+- Conflitos de código na hora do merge.
+- Alinhamento de design e lore do jogo.
+- Tentar manter o código limpo/organizado.
 
 ---
 
 ## Lições Aprendidas
-*conteúdo aqui*
+- Aprendemos à trabalhar com o github e em equipe principalmente.
+- Entendemos como lidar com conflitos de código dos outros.
+- Aprendemos o básico de desenvolvimento de games e da biblioteca pygame.
+- Aprendemos também a produzir designs e sons para o jogo.
 
 ---
