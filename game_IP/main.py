@@ -17,7 +17,7 @@ from inventario import Inventario
 from menu import MenuPrincipal
 from tela_slots import TelaSlots
 import save
-from cutscene import Cutscene
+from cutscene import Cutscene, CutsceneFinal
 from morte import AnimacaoMorte, TelaMorte, pode_reiniciar
 from mapa import Mapa, OPOSTO
 from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerdaCima,
@@ -204,7 +204,7 @@ NOMES_SALAS = {
     "santuario": "Santuário",
 }
 
-TESTE_CHEFE = False   # TESTE DO CHEFE - TRUE PARA TESTAR
+TESTE_CHEFE = True   # TESTE DO CHEFE - TRUE PARA TESTAR
 
 sala_atual = sala_spawn = "arena" if TESTE_CHEFE else "antecamara"
 levels = salas[sala_atual]  # sala onde o player está agora
@@ -229,6 +229,8 @@ menu_pausa = MenuPrincipal(
 tela_slots = TelaSlots(menu, NOMES_SALAS)
 slot_atual = None  # qual save (1, 2 ou 3) está em uso
 cutscene_inicial = Cutscene("bullseye_cutscene_frames")
+cutscene_final = CutsceneFinal("assets/cutscene_final")
+tempo_vitoria = 0.0  # pausa dramática breve após derrotar o chefão antes da cutscene final
 estado = "menu"  # começa no menu
 
 # itens de teste na tela inicial (antecâmara), tudo no chão perto de onde o player nasce.
@@ -448,6 +450,12 @@ while True:
         elif estado == "cutscene":
             if cutscene_inicial.processar_evento(evento):
                 estado = "jogando"
+        elif estado == "cutscene_final":
+            if cutscene_final.processar_evento(evento):
+                salvar_jogo()
+                slot_atual = None
+                estado = "menu"
+                menu.indice = 0
         elif estado == "jogando":
             if evento.type == pg.KEYDOWN and evento.key == pg.K_ESCAPE:
                 estado = "pausa"
@@ -509,7 +517,7 @@ while True:
                 sys.exit()
 
     # --- TRILHA SONORA: escolhe a música pelo estado atual ---
-    if estado in ("menu", "slots", "pausa", "cutscene"):
+    if estado in ("menu", "slots", "pausa", "cutscene", "cutscene_final"):
         tocar_musica(caminho_som("menu.mp3"))
     elif estado in ("jogando", "loja", "inventario"):
         if sala_atual == "arena":
@@ -523,6 +531,13 @@ while True:
         cutscene_inicial.update(dt)
         if cutscene_inicial.terminou:
             estado = "jogando"
+    elif not pausado and estado == "cutscene_final":
+        cutscene_final.update(dt)
+        if cutscene_final.terminou:
+            salvar_jogo()
+            slot_atual = None
+            estado = "menu"
+            menu.indice = 0
     elif not pausado and estado == "jogando":
         tempo_jogado += dt
         if tempo_hitstop > 0:
@@ -600,9 +615,17 @@ while True:
             if not inimigo.vivo:
                 # remove inimigo morto da lista de inimigos
                 levels.inimigos.remove(inimigo)
+                # se derrotou o chefão final, dispara a cutscene final após breve pausa dramática
+                if isinstance(inimigo, Chefao) and cutscene_final.tem_cenas and tempo_vitoria <= 0:
+                    tempo_vitoria = 1.5
                 # só solta sucata se morreu por dano (o kamikaze que explode sozinho não solta)
                 if inimigo.vida <= 0:
                     soltar_sucata(inimigo)
+        if tempo_vitoria > 0:
+            tempo_vitoria -= dt
+            if tempo_vitoria <= 0:
+                cutscene_final.reset()
+                estado = "cutscene_final"
         for proj in levels.projeteis_inimigos:
             proj.update(dt_jogo, levels.solidos, player,
                         levels.largura, levels.altura)
@@ -741,6 +764,10 @@ while True:
     if estado == "cutscene":
         # desenha direto na janela para manter a nitidez 960x540 dos diálogos
         cutscene_inicial.draw(janela)
+        pg.display.flip()
+        continue
+    if estado == "cutscene_final":
+        cutscene_final.draw(janela)
         pg.display.flip()
         continue
 
