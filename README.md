@@ -304,7 +304,7 @@ Com esse exemplo dá para perceber um padrão: as classes guardam o seu próprio
 - Heitor Samuel - Coletáveis/Colecionáveis e HUD.
 - Thiago Ramalho - Câmera do jogo e construção do mapa.
 - Marcelo Duque - Mecânicas e lógica de inimigos.
-- Everton Júnior - Organização dos códigos e correção de conflitos.
+- Everton Júnior - Organização dos códigos, correção de conflitos, menu do game e trilha sonora e efeitos sonoros.
 
 ---
 
