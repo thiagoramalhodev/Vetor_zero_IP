@@ -96,9 +96,6 @@ Inventário do player
 ---
 
 ## Arquitetura do Projeto
-# Vetor Zero: arquitetura do projeto
-
-## Projeto de Introdução à Programação: como o código do jogo foi organizado
 
 ## 1. Visão geral do projeto
 
