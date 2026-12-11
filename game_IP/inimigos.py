@@ -229,7 +229,7 @@ class ProjetilInimigo:
             if self.rect.colliderect(s): #testa se o hitbox atingiu sólido
                 self.ativo = False
                 return
-        if self.rect.colliderect(player.rect): #testa se o hitbox atingiu o player
+        if not player.invencivel_dash and self.rect.colliderect(player.rect): #testa se o hitbox atingiu o player (atravessa durante o rolamento)
             player.receber_dano() #jogador toma dano
             self.ativo = False #projétil some
     
@@ -294,57 +294,7 @@ class Patrulheiro(Inimigo):
         pos.y += 2
         tela.blit(img, pos)
         self.draw_barra_vida(tela)
-
-class Patrulheiro(Inimigo):
-    _frames = None  # carregados uma vez só, compartilhados por todos os patrulheiros
-
-    @classmethod
-# carrega só na primeira vez (precisa do display já criado por causa do convert_alpha)
-    def _carregar_frames(cls):
-        if cls._frames is None:
-            frames = load_strip(
-                str(PASTA_BASE / "assets" / "inimigos" / "patrulheiro" / "spritesheet_patrulheiro.png"), 9
-            )
-            # área realmente ocupada pelo caranguejo, somando todos os frames
-            # (usa a mesma área em todos para a animação não "pular" de posição)
-            area = frames[0].get_bounding_rect()
-            for f in frames[1:]:
-                area = area.union(f.get_bounding_rect())
-            cls._frames = [f.subsurface(area).copy() for f in frames]
-        return cls._frames
-
-    def __init__(self, x, y, vida=12, velocidade=VEL_INIMIGO, cor=COR_INIMIGO):
-        super().__init__(x, y,largura=40, altura=28, vida=vida, velocidade=velocidade, cor=cor)
-        # cada inimigo tem a sua própria Animation, com seu próprio tempo
-        self.anim = Animation(self._carregar_frames(), fps=10, loop=True)
-        self.anim.tempo = 0  # só se sua Animation tiver esse atributo; senão apague esta linha
-
-    def update(self, dt, solidos, plataformas, player, projeteis):
-        self.atualizar_barra_vida(dt)
-        self.anim.update(dt)  # <-- avança a animação
-
-        if self.no_chao and not self.sensor_chao(solidos, plataformas):
-            self.direcao *= -1
-
-        self.vel.x = self.direcao * self.velocidade
-        self.aplicar_gravidade(dt)
-        bateu = self.mover_e_colidir(dt, solidos, plataformas)
-
-        if bateu:
-            self.direcao *= -1
-
-        if self.rect.colliderect(player.rect):
-            player.receber_dano()
-
-    def draw(self, tela):
-        img = self.anim.imagem
-        if self.direcao == -1:
-            img = pg.transform.flip(img, True, False)  # espelha quando anda pra esquerda
-        # o sprite (68x68) é maior que a hitbox (20x30): alinha pelo centro-baixo
-        pos = img.get_rect(midbottom=self.rect.midbottom)
-        pos.y += 2
-        tela.blit(img, pos)
-        self.draw_barra_vida(tela)
+        
 class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
     COMPRIMENTO_MIRA = 300 #comprimento máximo do laser travado (px), igual pra todos os atiradores, independente do alcance
     _frames = None  # dict {nome_do_estado: [frames]}, compartilhado por todos os atiradores
@@ -1031,7 +981,7 @@ class Kamikaze(Inimigo):  # pequeno e rápido: avisa, corre em linha reta até o
         if self.estado == 'correndo' and bateu:  # bateu na parede: explode sozinho
             self.explodir(player)
             return
-        if self.rect.colliderect(player.rect):   # contato direto: explode
+        if not player.invencivel_dash and self.rect.colliderect(player.rect):   # contato direto: explode (ignora durante o rolamento)
             self.explodir(player)
             return
         # Seleciona a animação correspondente ao estado atual
@@ -1103,9 +1053,31 @@ class Chefao(Inimigo):  # chefe final: corre de um lado pro outro, usa laser, l�
     ALCANCE_LAMINA = ALCANCE_LAMINA
     COR_LAMINA = COR_LAMINA
     _fonte = None
+    PASTA_SPRITES = Path(__file__).parent / "assets" / "boss"
+    ALTURA_PERSONAGEM_ALVO = 46  # mesmo tamanho do player (46px de altura)
+    ANIMACOES = {
+        "run_right":    ("run_right.png",    6, 11, True),
+        "run_left":     ("run_left.png",     6, 11, True),
+        "blade_attack": ("blade_attack.png", 6, 16, False),
+        "palm_laser":   ("palm_laser.png",   6, 10, False),
+        # carregadas automaticamente assim que forem geradas em assets/boss/
+        "idle":         ("idle.png",         6, 6,  True),
+        "investida":    ("investida.png",    6, 14, False),
+        "pulo_slam":    ("pulo_slam.png",    6, 10, False),
+        "atordoado":    ("atordoado.png",    6, 8,  True),
+        "transicao":    ("transicao.png",    6, 10, False),
+    }
+    SEM_ESPELHAR = {"run_left"}
+    # centro horizontal do corpo nos strips ancorados à esquerda (112x80) antes da escala
+    CENTROS_X = {
+        "blade_attack": 36,
+        "palm_laser":   36,
+        "investida":    36,
+    }
+
     def __init__(self, x, y, vida=150, velocidade=170, nome="Beliarus Leal Duardo",
                  distancia_ativacao=None, cor=(120, 20, 60)):
-        super().__init__(x, y, largura=44, altura=70, vida=vida, velocidade=velocidade, cor=cor)
+        super().__init__(x, y, largura=22, altura=38, vida=vida, velocidade=velocidade, cor=cor)
         self.nome = nome
         self.distancia_ativacao = distancia_ativacao  # None = ativa assim que a sala começa a atualizá-lo; número = ativa quando o player chegar perto
         self.ativado = False                          # a barra grande só aparece depois de ativado
@@ -1132,6 +1104,105 @@ class Chefao(Inimigo):  # chefe final: corre de um lado pro outro, usa laser, l�
         self.acertou_golpe = False
         self.dir_pulo = 1
 
+        # animações em sprite (carregadas sob demanda após pygame.display.set_mode)
+        self.anims = {}
+        self.pes_y = {}
+        self.centros_x = {}
+        self.anim_nome = None
+        self._anims_carregadas = False
+
+    def _garantir_animacoes(self):
+        if self._anims_carregadas or pg.display.get_surface() is None:
+            return
+        self._anims_carregadas = True
+        escala_base = self.ALTURA_PERSONAGEM_ALVO / 56.0
+        for nome, (arquivo, n, fps, loop) in self.ANIMACOES.items():
+            caminho = self.PASTA_SPRITES / arquivo
+            if not caminho.exists():
+                continue
+            frames = load_strip(str(caminho), n)
+            if abs(escala_base - 1.0) > 0.01:
+                frames = [
+                    pg.transform.scale(
+                        f, (max(1, round(f.get_width() * escala_base)),
+                            max(1, round(f.get_height() * escala_base)))
+                    )
+                    for f in frames
+                ]
+            self.anims[nome] = Animation(frames, fps=fps, loop=loop)
+            self.pes_y[nome] = max((f.get_bounding_rect().bottom for f in frames), default=frames[0].get_height())
+            if nome in self.CENTROS_X:
+                self.centros_x[nome] = round(self.CENTROS_X[nome] * escala_base)
+            else:
+                self.centros_x[nome] = frames[0].get_width() // 2
+
+        # sub-animações derivadas dos strips já existentes para casar com os sub-estados da IA
+        if "blade_attack" in self.anims:
+            bf = self.anims["blade_attack"].frames
+            bp, bc = self.pes_y["blade_attack"], self.centros_x["blade_attack"]
+            self.anims["lamina_prep"] = Animation(bf[:2], fps=8, loop=False)
+            self.pes_y["lamina_prep"], self.centros_x["lamina_prep"] = bp, bc
+            self.anims["lamina_golpe"] = Animation(bf[2:], fps=22, loop=False)
+            self.pes_y["lamina_golpe"], self.centros_x["lamina_golpe"] = bp, bc
+            # fallback de postura parada enquanto idle.png não existe
+            if "idle" not in self.anims:
+                self.anims["idle"] = Animation([bf[5]], fps=1, loop=True)
+                self.pes_y["idle"], self.centros_x["idle"] = bp, bc
+
+        if "palm_laser" in self.anims:
+            lf = self.anims["palm_laser"].frames
+            lp, lc = self.pes_y["palm_laser"], self.centros_x["palm_laser"]
+            self.anims["laser_mira"] = Animation(lf[:2], fps=6, loop=False)
+            self.pes_y["laser_mira"], self.centros_x["laser_mira"] = lp, lc
+            self.anims["laser_trava"] = Animation([lf[2]], fps=1, loop=True)
+            self.pes_y["laser_trava"], self.centros_x["laser_trava"] = lp, lc
+            self.anims["laser_disparo"] = Animation(lf[3:5], fps=12, loop=True)
+            self.pes_y["laser_disparo"], self.centros_x["laser_disparo"] = lp, lc
+
+        if "investida" in self.anims:
+            inf = self.anims["investida"].frames
+            ip, ic = self.pes_y["investida"], self.centros_x["investida"]
+            self.anims["invest_prep"] = Animation(inf[:2], fps=6, loop=False)
+            self.pes_y["invest_prep"], self.centros_x["invest_prep"] = ip, ic
+            self.anims["investindo"] = Animation(inf[2:5], fps=16, loop=True)
+            self.pes_y["investindo"], self.centros_x["investindo"] = ip, ic
+
+    def _escolher_animacao(self):
+        e = self.estado
+        if e == 'correndo':
+            return 'run_left' if (self.direcao == -1 and 'run_left' in self.anims) else 'run_right'
+        if e in ('lamina_prep', 'lamina_golpe', 'laser_mira', 'laser_trava', 'laser_disparo'):
+            if e in self.anims:
+                return e
+        if e == 'invest_prep':
+            return 'invest_prep' if 'invest_prep' in self.anims else 'lamina_prep'
+        if e == 'investindo':
+            if 'investindo' in self.anims:
+                return 'investindo'
+            return 'run_left' if (self.direcao == -1 and 'run_left' in self.anims) else 'run_right'
+        if e == 'pulo':
+            if 'pulo_slam' in self.anims:
+                return 'pulo_slam'
+            return 'run_left' if (self.direcao == -1 and 'run_left' in self.anims) else 'run_right'
+        if e == 'atordoado' and 'atordoado' in self.anims:
+            return 'atordoado'
+        if e == 'transicao' and 'transicao' in self.anims:
+            return 'transicao'
+        return 'idle' if 'idle' in self.anims else 'run_right'
+
+    def _atualizar_animacao(self, dt):
+        self._garantir_animacoes()
+        if not self.anims:
+            return
+        nome = self._escolher_animacao()
+        if nome not in self.anims:
+            nome = next(iter(self.anims))
+        if nome != self.anim_nome:
+            self.anim_nome = nome
+            self.anims[nome].reset()
+        vel_dt = dt * (1.8 if self.estado == 'investindo' and nome in ('run_right', 'run_left') else 1.0)
+        self.anims[nome].update(vel_dt)
+
     #-------------------------------------------------- utilidades --------------------------------------------------
     @property
     def invulneravel(self):
@@ -1146,7 +1217,7 @@ class Chefao(Inimigo):  # chefe final: corre de um lado pro outro, usa laser, l�
         return 3
 
     def _olho(self):  # ponto de onde sai o laser
-        return pg.Vector2(self.rect.centerx, self.rect.top + 16)
+        return pg.Vector2(self.rect.centerx, self.rect.top + 10)
 
     def _mirar(self, player):  # vetor unitário do olho até o player
         v = pg.Vector2(player.rect.center) - self._olho()
@@ -1373,6 +1444,7 @@ class Chefao(Inimigo):  # chefe final: corre de um lado pro outro, usa laser, l�
                 self.vel.x = 0
                 self.aplicar_gravidade(dt)
                 self.mover_e_colidir(dt, solidos, plataformas)
+                self._atualizar_animacao(dt)
                 return
         self.timer -= dt
 
@@ -1387,6 +1459,7 @@ class Chefao(Inimigo):  # chefe final: corre de um lado pro outro, usa laser, l�
         self.aplicar_gravidade(dt)
         bateu = self.mover_e_colidir(dt, solidos, plataformas)
         self._decidir(bateu, solidos, player, projeteis)
+        self._atualizar_animacao(dt)
 
         if self.estado not in ('intro', 'transicao') and self.rect.colliderect(player.rect):
             player.receber_dano()  # contato direto causa dano
@@ -1411,20 +1484,13 @@ class Chefao(Inimigo):  # chefe final: corre de um lado pro outro, usa laser, l�
             pg.draw.line(tela, self.COR_LAMINA, base + pg.Vector2(0, desloc - 8), ponta, 5)
 
     def draw(self, tela):
+        self._garantir_animacoes()
         e = self.estado
-        cor_atual = self.CORES_FASE[self.fase - 1]
-        if self.flash > 0:
-            cor_atual = (255, 255, 255)
-        elif e == 'atordoado':
-            cor_atual = (150, 150, 150)
-        elif e == 'transicao':
-            cor_atual = (255, 255, 255) if int(self.tempo * 20) % 2 == 0 else (255, 90, 160)
-
         rect = self.rect.copy()
-        if e in ('intro', 'lamina_prep', 'invest_prep', 'laser_trava'):
-            rect.x += int(self.tempo * 70) % 3 - 1  # treme antes de atacar
+        if e in ('intro', 'lamina_prep', 'invest_prep', 'laser_trava', 'atordoado'):
+            rect.x += int(self.tempo * 70) % 3 - 1  # treme antes de atacar ou atordoado
 
-        #---- efeitos dos ataques (desenhados antes do corpo) ----
+        #---- efeitos dos ataques (linhas de mira, laser e rastro da investida) ----
         olho = self._olho()
         if e == 'laser_mira':
             pg.draw.line(tela, (255, 200, 90), olho, olho + self.dir_laser * 36, 1)
@@ -1437,15 +1503,54 @@ class Chefao(Inimigo):  # chefe final: corre de um lado pro outro, usa laser, l�
             pg.draw.line(tela, (255, 255, 255), olho, self.fim_laser, 3)
         elif e == 'invest_prep':
             centro = pg.Vector2(self.rect.center)
-            pg.draw.line(tela, (255, 60, 60), centro, centro + pg.Vector2(self.direcao * 240, 0), 2)  # caminho da investida
-        elif e == 'lamina_golpe':
-            pg.draw.rect(tela, (255, 255, 255), self._hitbox_lamina(), 2)
+            pg.draw.line(tela, (255, 60, 60), centro, centro + pg.Vector2(self.direcao * 240, 0), 2)
         elif e == 'investindo':
             centro = pg.Vector2(self.rect.center)
-            pg.draw.line(tela, (255, 170, 90), centro, centro - pg.Vector2(self.direcao * 40, 0), 4)  # rastro
+            pg.draw.line(tela, (255, 70, 70), centro, centro - pg.Vector2(self.direcao * 44, 0), 5)
 
+        if self.anims:
+            nome = self.anim_nome or self._escolher_animacao()
+            if nome not in self.anims:
+                nome = next(iter(self.anims))
+            img = self.anims[nome].imagem
+            espelhar = (self.direcao == -1) and (nome not in self.SEM_ESPELHAR)
+            if espelhar:
+                img = pg.transform.flip(img, True, False)
+
+            centro_x = self.centros_x.get(nome, img.get_width() // 2)
+            if espelhar:
+                centro_x = img.get_width() - centro_x
+            pe_y = self.pes_y.get(nome, img.get_height())
+            x = rect.centerx - centro_x
+            y = rect.bottom - pe_y
+
+            # efeitos visuais no sprite (dano, atordoado e troca de fase)
+            if self.flash > 0 or (e == 'transicao' and int(self.tempo * 20) % 2 == 0):
+                mascara = pg.mask.from_surface(img)
+                img = mascara.to_surface(setcolor=(255, 255, 255, 255), unsetcolor=(0, 0, 0, 0))
+            elif e == 'transicao':
+                tint = img.copy()
+                tint.fill((120, 0, 30), special_flags=pg.BLEND_RGB_ADD)
+                img = tint
+            elif e == 'atordoado' and 'atordoado' not in self.anims:
+                tint = img.copy()
+                tint.fill((150, 150, 150), special_flags=pg.BLEND_RGB_MULT)
+                img = tint
+
+            tela.blit(img, (x, y))
+            return
+
+        # fallback provisório caso a pasta assets/boss/ não exista
+        cor_atual = self.CORES_FASE[self.fase - 1]
+        if self.flash > 0:
+            cor_atual = (255, 255, 255)
+        elif e == 'atordoado':
+            cor_atual = (150, 150, 150)
+        elif e == 'transicao':
+            cor_atual = (255, 255, 255) if int(self.tempo * 20) % 2 == 0 else (255, 90, 160)
+        if e == 'lamina_golpe':
+            pg.draw.rect(tela, (255, 255, 255), self._hitbox_lamina(), 2)
         pg.draw.rect(tela, cor_atual, rect)
-        # olho: amarelo normal, vermelho quando vai usar o laser
         cor_olho = (255, 40, 40) if e.startswith('laser') else (255, 230, 80)
         pg.draw.rect(tela, cor_olho, (rect.centerx + self.direcao * 8 - 4, rect.top + 12, 8, 8))
         self._desenhar_laminas(tela, rect)

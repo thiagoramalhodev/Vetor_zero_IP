@@ -28,15 +28,33 @@ ALTURA_SPRITE = None
 # True mostra o retângulo de colisão por cima do sprite (útil para ajustar)
 MOSTRAR_HITBOX = False
 
-# nome: (arquivo, nº de frames, fps, repete?)  -> ajuste o nº de frames de cada uma (adicioando por everton)
+# nome: (arquivo, nº de frames, fps, repete?)
 ANIMACOES = {
-    "idle":   ("idle.png",        6, 6,  True),
-    "run":    ("run.png",         8, 12, True),
-    "jump":   ("jump.png",        4, 10, False),
-    "double": ("double_jump.png", 6, 14, False),
-    "dash":   ("dash.png",        4, 16, False),
-    "shoot":  ("shoot.png",       4, 14, False),
+    "idle":         ("idle.png",         8, 6,  True),
+    "idle_esq":     ("idle_esq.png",     8, 6,  True),
+    "run_right":    ("run_right.png",    6, 11, True),
+    "run_left":     ("run_left.png",     6, 11, True),
+    "run":          ("run.png",          8, 12, True),
+    "blade_attack": ("blade_attack.png", 6, 22, False),
+    "shoot":        ("shoot.png",        6, 20, False),
+    "roll":         ("roll.png",         6, 15, False),
+    "jump":         ("jump.png",         6, 11, False),
+    "wall_climb":   ("wall_climb.png",   6, 10, True),
+    "grapple_roll": ("grapple_roll.png", 6, 12, False),
 }
+
+# Animações que já foram desenhadas olhando para a esquerda (não devem ser espelhadas)
+ANIMS_SEM_ESPELHAR = {"idle_esq", "run_left"}
+
+# Animações ancoradas à esquerda do frame (para o ataque/tiro se estender à frente sem deslocar o corpo)
+# Valor = posição X do centro do corpo no frame original voltado para a direita
+ANIMS_CENTRO_X = {
+    "blade_attack": 32,
+    "shoot": 32,
+}
+
+# Altura alvo do personagem (em px) para manter todas as animações na mesma escala (ex.: idle 62px -> 46px)
+ALTURA_PERSONAGEM_ALVO = 46
 
 # controles do combate (tuplas para facilitar trocar/adicionar teclas)
 # atirar (o botão esquerdo do mouse também atira)
@@ -106,7 +124,9 @@ class ProjetilPlayer:
 
 
 class Player:
-    def __init__(self, x, y):
+    def __init__(self, x, y, som_tiro=None, som_lamina=None):
+        self.som_tiro = som_tiro
+        self.som_lamina = som_lamina
         # coordenada de spawn para ser feito o respawn quando necessario.
         self.spawn = pg.Vector2(x, y)
         # (retângulo) corpo prótotipo do player para colisão e para referencial.
@@ -194,25 +214,59 @@ class Player:
         self.lamina_acertados = set()  # inimigos já atingidos pelo golpe atual
         self.pedido_hitstop = 0  # duração de hit stop pedida ao main quando um golpe acerta
 
-        # animação de corrida (8 frames, vinda do PixelLab) (adicionado por everton para desenhar o player)
-        # carrega as animações que existirem na pasta (as que faltam são ignoradas) (adcionado por everton)
+        # carrega todas as animações existentes em assets/player, alinhando escala e linha dos pés
         self.anims = {}
+        self.pes_y = {}       # linha dos pés (bottom) específica de cada animação
+        self.centros_x = {}   # centro horizontal do corpo dentro do frame (voltado para a direita)
         for nome, (arquivo, n, fps, loop) in ANIMACOES.items():
             caminho = PASTA_PLAYER / arquivo
             if not caminho.exists():
                 continue
             frames = load_strip(str(caminho), n)
+
+            # normaliza sprites com personagem muito maior que o padrão (ex.: idle.png tem 62px vs 46px)
+            alt_personagem = max((f.get_bounding_rect().height for f in frames), default=0)
+            escala = 1.0
             if ALTURA_SPRITE:
-                frames = [pg.transform.scale(
-                    f, (round(f.get_width() * ALTURA_SPRITE / f.get_height()), ALTURA_SPRITE))
-                    for f in frames]
+                escala = ALTURA_SPRITE / frames[0].get_height()
+            elif nome in ("idle", "idle_esq") and alt_personagem > ALTURA_PERSONAGEM_ALVO + 4:
+                escala = ALTURA_PERSONAGEM_ALVO / alt_personagem
+
+            if abs(escala - 1.0) > 0.01:
+                frames = [
+                    pg.transform.scale(
+                        f, (max(1, round(f.get_width() * escala)),
+                            max(1, round(f.get_height() * escala)))
+                    )
+                    for f in frames
+                ]
+
             self.anims[nome] = Animation(frames, fps=fps, loop=loop)
-        self.anim_nome = "run"           # animação que está tocando agora
+            self.pes_y[nome] = max((f.get_bounding_rect().bottom for f in frames), default=frames[0].get_height())
+            if nome in ANIMS_CENTRO_X:
+                self.centros_x[nome] = round(ANIMS_CENTRO_X[nome] * escala)
+            else:
+                self.centros_x[nome] = frames[0].get_width() // 2
+
+        # divide grapple_roll (6 frames) em duas fases:
+        # - grapple_swing (frames 0..1): disparando/segurando a corda
+        # - grapple_release (frames 2..5): soltou a corda -> rolamento no ar
+        if "grapple_roll" in self.anims:
+            g_frames = self.anims["grapple_roll"].frames
+            g_pe = self.pes_y["grapple_roll"]
+            g_cx = self.centros_x["grapple_roll"]
+            self.anims["grapple_swing"] = Animation(g_frames[:2], fps=8, loop=False)
+            self.pes_y["grapple_swing"] = g_pe
+            self.centros_x["grapple_swing"] = g_cx
+            self.anims["grapple_release"] = Animation(g_frames[2:], fps=12, loop=False)
+            self.pes_y["grapple_release"] = g_pe
+            self.centros_x["grapple_release"] = g_cx
+
+        self.anim_nome = "idle" if "idle" in self.anims else "run"
         self.pulou_duplo = False         # para escolher a animação de pulo duplo
         self.tempo_tiro = 0              # tempo restante da animação de tiro
-        # linha dos pés dentro da imagem (usa a corrida como referência)
-        self.pe_y = max(f.get_bounding_rect(
-        ).bottom for f in self.anims["run"].frames)
+        self.tempo_anim_lamina = 0       # tempo restante da animação de lâmina
+        self.pe_y = self.pes_y.get("run_right", self.pes_y.get("run", 57))
 
     # limite_esq/limite_dir: até onde o player pode andar na horizontal.
     # por padrão é a tela, mas a sala atual pode passar a sua própria largura.
@@ -505,6 +559,7 @@ class Player:
         self.pulando = False
         self.tempo_buffer_pulo = 0
         self.lamina_tempo = 0
+        self.tempo_anim_lamina = 0
         self.lamina_buffer = False
         self.tempo_coyote = 0
         # prender no ar devolve o pulo duplo, como tocar o chão
@@ -594,6 +649,7 @@ class Player:
         self.pulando = False
         self.tempo_buffer_pulo = 0
         self.lamina_tempo = 0
+        self.tempo_anim_lamina = 0
         self.lamina_buffer = False
         self.pulos_no_ar = PULOS_NO_AR  # agarrar devolve o pulo duplo e o dash
         self.pulou_duplo = False
@@ -690,6 +746,8 @@ class Player:
         self.cooldown_tiro = CADENCIA_TIRO
         origem = self._boca_arma()
         self.projeteis.append(ProjetilPlayer(origem.x, origem.y, self.mira))
+        if self.som_tiro:
+            self.som_tiro.play()
         self.atirar()  # animação de tiro (everton)
         if self.municao == 0:
             self.iniciar_recarga()  # tambor vazio: recarrega sozinho
@@ -721,12 +779,17 @@ class Player:
 
     # inicia o próximo golpe do combo (1, 2 ou 3)
     def atacar_lamina(self):
+        if self.som_lamina:
+            self.som_lamina.play()
         self.lamina_buffer = False
         self.lamina_golpe = self.lamina_combo + 1
         self.lamina_tempo = LAMINA_DURACAO
         self.lamina_intervalo = LAMINA_INTERVALO
         self.lamina_direcao = self.direcao
         self.lamina_acertados.clear()
+        self.tempo_anim_lamina = 0.27
+        if "blade_attack" in self.anims:
+            self.anims["blade_attack"].reset()
         if self.lamina_golpe >= 3:  # terminou a sequência de 3 golpes, espera o cooldown maior
             self.lamina_combo = 0
             self.lamina_janela = 0
@@ -883,29 +946,52 @@ class Player:
 
     def atualizar_animacao(self, dt):
         if self.tempo_tiro > 0:
-            self.tempo_tiro -= dt
-        # escolhe a animação por prioridade
+            self.tempo_tiro = max(0, self.tempo_tiro - dt)
+        if self.tempo_anim_lamina > 0:
+            self.tempo_anim_lamina = max(0, self.tempo_anim_lamina - dt)
+
+        # escolhe a animação por prioridade de ação
         if self.dashando:
-            nome = "dash"
+            nome = "roll" if "roll" in self.anims else "dash"
+        elif self.gancho is not None:
+            nome = "grapple_swing" if "grapple_swing" in self.anims else "jump"
         elif self.agarrado:
-            nome = "idle"  # sem sprite de escalada: fica parado colado na parede
-        elif self.tempo_tiro > 0:
+            nome = "wall_climb" if "wall_climb" in self.anims else "idle"
+        elif self.tempo_anim_lamina > 0 and "blade_attack" in self.anims:
+            nome = "blade_attack"
+        elif self.tempo_tiro > 0 and "shoot" in self.anims:
             nome = "shoot"
         elif not self.no_chao:
-            nome = "double" if self.pulou_duplo else "jump"
+            if (self.impulso or self.pulou_duplo) and "grapple_release" in self.anims:
+                nome = "grapple_release"
+            else:
+                nome = "jump"
         elif self.vel.x != 0:
-            nome = "run"
+            if self.direcao == -1 and "run_left" in self.anims:
+                nome = "run_left"
+            elif self.direcao == 1 and "run_right" in self.anims:
+                nome = "run_right"
+            else:
+                nome = "run"
         else:
-            nome = "idle"
-        # se essa animação ainda não existe, usa a corrida
+            if self.direcao == -1 and "idle_esq" in self.anims:
+                nome = "idle_esq"
+            else:
+                nome = "idle"
+
+        # fallback seguro caso algum arquivo não exista
         if nome not in self.anims:
-            nome = "run"
+            nome = "run_right" if "run_right" in self.anims else "run"
+
         # ao trocar de animação, recomeça do primeiro frame
         if nome != self.anim_nome:
             self.anim_nome = nome
             self.anims[nome].reset()
-        # a corrida só anda quando ele realmente se move; as outras tocam sempre
-        if nome == "run" and self.vel.x == 0:
+
+        # na escalada, só avança os frames quando estiver subindo ou descendo
+        if nome == "wall_climb" and self.vel.y == 0:
+            pass
+        elif nome in ("run", "run_right", "run_left") and self.vel.x == 0:
             self.anims[nome].reset()
         else:
             self.anims[nome].update(dt)
@@ -928,13 +1014,12 @@ class Player:
 
     @property
     def invencivel(self):
-        # fica invencivel com o rolamento exceto no finalzinho,, ai tem um negocinho...
+        # fica totalmente invencível durante todo o rolamento e durante o tempo pós-dano
         return self.invencivel_dash or self.tempo_invencivel > 0
 
     @property
-    # no começo (primeiros 0.2 segundos) fica invencivel, ja no finalzinho tem um negocinho...
     def invencivel_dash(self):
-        return self.dashando and (TEMPO_DASH - self.tempo_dash) < TEMPO_INVENCIVEL_DASH
+        return self.dashando and (TEMPO_DASH - self.tempo_dash) <= TEMPO_INVENCIVEL_DASH
 
     # no receber dano ele retorná True se houver dano.
     # se tiver armadura, ela absorve o golpe: não desconta nada na vida,
@@ -987,6 +1072,7 @@ class Player:
         self.pulando = False
         self.tempo_buffer_pulo = 0
         self.lamina_tempo = 0
+        self.tempo_anim_lamina = 0
         self.lamina_buffer = False
 
     def respawn(self):
@@ -1008,6 +1094,7 @@ class Player:
         self.pulando = False
         self.tempo_buffer_pulo = 0
         self.lamina_tempo = 0
+        self.tempo_anim_lamina = 0
         self.lamina_buffer = False
         self.no_chao = False
         self.na_plataforma = False
@@ -1071,53 +1158,44 @@ class Player:
             pg.draw.rect(tela, COR_TIRO, barra)
 
         rect_tela = self.rect.move(deslocamento)
-
-        img = self.anims[self.anim_nome].imagem
-        if self.direcao == -1:
-            img = pg.transform.flip(img, True, False)
-
-        x = rect_tela.centerx - img.get_width() // 2
-        y = rect_tela.bottom - self.pe_y
-
-        # armadura equipada: aura azul ao redor do personagem
-        if self.armadura > 0:
-            chave = (self.anim_nome, self.anims[self.anim_nome].indice, self.direcao)
-
-            if chave not in self.cache_armadura:
-                mascara = pg.mask.from_surface(img)
-
-                aura = mascara.to_surface(
-                    setcolor=(*COR_ARMADURA_BORDA, 65),
-                    unsetcolor=(0, 0, 0, 0)
-                )
-
-                self.cache_armadura[chave] = aura
-
-            aura = self.cache_armadura[chave]
-
-            # espalha a silhueta ao redor do sprite para criar a aura
-            for dx, dy in (
-                (-3, 0), (3, 0), (0, -3), (0, 3),
-                (-2, -2), (2, -2), (-2, 2), (2, 2),
-                (-4, 0), (4, 0), (0, -4), (0, 4)
-            ):
-                tela.blit(aura, (x + dx, y + dy))
-
-        # sprite original, sem alteração de cor
-        piscando_invisivel = self.tempo_invencivel > 0 and int(self.tempo_invencivel * 10) % 2 == 0
-
+        # pisca enquanto está invencível depois de levar dano (vem da main)
+        piscando_invisivel = self.tempo_invencivel > 0 and int(
+            self.tempo_invencivel * 10) % 2 == 0
         if not piscando_invisivel:
-            tela.blit(img, (x, y))
+            img = self.anims[self.anim_nome].imagem
+            espelhar = (self.direcao == -1) and (self.anim_nome not in ANIMS_SEM_ESPELHAR)
+            if espelhar:
+                img = pg.transform.flip(img, True, False)
+            centro_x = self.centros_x.get(self.anim_nome, img.get_width() // 2)
+            if espelhar:
+                centro_x = img.get_width() - centro_x
+            pe_y = self.pes_y.get(self.anim_nome, self.pe_y)
+            x = rect_tela.centerx - centro_x
+            y = rect_tela.bottom - pe_y
 
+            # armadura equipada: o personagem ganha um contorno azul e um leve tom azulado.
+            # tudo sai do próprio sprite, então se adapta ao corpo em qualquer animação
+            # e também quando ele vira de lado
             if self.armadura > 0:
-                # camada azul translúcida sobre o personagem
-                camada_azul = pg.Surface(img.get_size(), pg.SRCALPHA)
-                camada_azul.fill((70, 150, 255, 255))
-                camada_azul.blit(img, (0, 0), special_flags=pg.BLEND_RGBA_MULT)
-                camada_azul.set_alpha(65)
+                chave = (self.anim_nome,
+                         self.anims[self.anim_nome].indice, self.direcao)
+                if chave not in self.cache_armadura:
+                    # a máscara é a silhueta do sprite (onde tem pixel e onde não tem)
+                    mascara = pg.mask.from_surface(img)
+                    silhueta = mascara.to_surface(setcolor=COR_ARMADURA_BORDA,
+                                                  unsetcolor=(0, 0, 0, 0))
+                    corpo = img.copy()
+                    # soma o azul
+                    corpo.fill(TOM_ARMADURA, special_flags=pg.BLEND_RGB_ADD)
+                    self.cache_armadura[chave] = (silhueta, corpo)
+                silhueta, img = self.cache_armadura[chave]
+                # a silhueta é colada 1 px pra cada lado, por baixo do sprite: sobra o contorno
+                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    tela.blit(silhueta, (x + dx, y + dy))
 
-                tela.blit(camada_azul, (x, y))
-        if self.lamina_tempo > 0:
+            tela.blit(img, (x, y))
+        # só desenha o feixe procedural antigo se o sprite blade_attack não estiver carregado
+        if self.lamina_tempo > 0 and "blade_attack" not in self.anims:
             self._desenhar_feixe_lamina(tela, rect_tela)
         if MOSTRAR_HITBOX:
             cor = COR_PLAYER_DASH if self.dashando else COR_PLAYER

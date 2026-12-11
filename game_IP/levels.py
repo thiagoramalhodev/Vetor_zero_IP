@@ -408,8 +408,6 @@ class SalaMercador(Sala):
 
     def draw(self, tela):
         super().draw(tela)
-        pg.draw.rect(tela, (50, 74, 96), self.nicho, 3)
-        tema.desenhar_bloco(tela, self.balcao)
 
 
 # ============================================================================
@@ -810,9 +808,34 @@ class Arena(Sala):
                 # pisa nela como se fosse chão (assim ele nunca cai no poço)
                 pg.Rect(inicio, chao, fim - inicio, 8),
             ],
-            # sala exclusiva: o chefe nasce no lado direito, longe de quem chega pelo centro.
-            # ele só começa (e a barra grande só aparece) quando a sala passa a ser atualizada,
-            # ou seja, quando o player entra.
-            inimigos=[Chefao(830, chao - 70, vida=150)],
+            inimigos=[
+                Chefao(700, chao - 38),
+            ],
             saidas={"baixo": "poco"},
         )
+        self.chao_y = chao
+        self.tampa_buraco = pg.Rect(inicio, chao, fim - inicio, ALTURA_CHAO)
+        self.buraco_fechado = False
+
+    def atualizar_arena(self, player):
+        """Fecha o buraco central da arena quando o jogador entra enquanto o chefe está vivo,
+        evitando que o boss ou o player caiam no poço durante a luta; reabre ao derrotar o chefe.
+        Retorna True se o estado do buraco mudou (para o mapa atualizar o cache de colisões)."""
+        tem_chefe = any(isinstance(i, Chefao) and i.vivo for i in self.inimigos)
+        if tem_chefe and not self.buraco_fechado and player.rect.bottom <= self.chao_y:
+            self.solidos.append(self.tampa_buraco)
+            self.buraco_fechado = True
+            return True
+        elif not tem_chefe and self.buraco_fechado:
+            if self.tampa_buraco in self.solidos:
+                self.solidos.remove(self.tampa_buraco)
+            self.buraco_fechado = False
+            return True
+        return False
+
+    def draw(self, tela):
+        super().draw(tela)
+        if self.buraco_fechado:
+            pg.draw.rect(tela, (45, 50, 65), self.tampa_buraco)
+            pg.draw.rect(tela, (220, 45, 55), (self.tampa_buraco.x, self.tampa_buraco.y, self.tampa_buraco.width, 3))
+            pg.draw.rect(tela, (110, 120, 145), self.tampa_buraco, 1)

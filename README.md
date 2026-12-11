@@ -18,13 +18,13 @@
 ---
 
 ## Ferramentas Utilizadas
-- Linguagem usada: Python
-- Bibliotecas: Pygame
+- Linguagem usada: Python.
+- Bibliotecas: Pygame, math, os, pathlib, random e sys.
 
 ---
 
 ## Divisão do Projeto
-- Daniel França - Mecânicas e lógica do Player principal. 
+- Daniel França - Mecânicas e lógica do Player principal.
 - Heitor Samuel - Coletáveis/Colecionáveis e HUD.
 - Thiago Ramalho - Câmera do jogo e construção do mapa.
 - Marcelo Duque - Mecânicas e lógica de inimigos.
@@ -33,16 +33,29 @@
 ---
 
 ## Conceitos Aprendidos em Sala
-*conteúdo aqui*
+- Condicionais: usadas para construir boa parte das lógicas do jogo.
+- Iteradores: usadas principalmente para atualização do jogo conforme a passagem do tempo (a logica das atualizações de frames por segundo)
+- Listas: Servem principalmente para serem iteradas, gerar o efeito de animações no jogo quando armazenam imagens, logica de inventario quando armazenam itens, blocos e estruturas quando armazenam formas fisicas, fases/salas, tem otimas utilidades de organizações das estruturas do jogo.
+- Tuplas: Usadas principalmente quando passamos uma sequencia de indices ou constantes que não devem ser alteradas, tuplas garantem mais isso do que listas e são mais leves também
+- Funções: Organizam o código como nunca antes visto, da pra segmentar em blocos todos códigos dos arquivos que fazem parte do jogo deixando assim mais organizado, bem estruturado e limpo os códigos. 
+- Dicionários: Podem servir para listar itens por meio de simbolos ou valores, facilitam na construção do código de modo geral.
+- Recursão: 
+- POO (Programação Orientada à Objetos)
 
 ---
 
 ## Desafios Enfrentados
-*conteúdo aqui*
+- Bugs e mais bugs conforme o desenvolvimento do jogo foi rolando.
+- Conflitos de código na hora do merge.
+- Alinhamento de design e lore do jogo.
+- Tentar manter o código limpo/organizado.
 
 ---
 
 ## Lições Aprendidas
-*conteúdo aqui*
+- Aprendemos à trabalhar com o github e em equipe principalmente.
+- Entendemos como lidar com conflitos de código dos outros.
+- Aprendemos o básico de desenvolvimento de games e da biblioteca pygame.
+- Aprendemos também a produzir designs e sons para o jogo.
 
 ---

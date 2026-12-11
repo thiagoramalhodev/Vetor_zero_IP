@@ -36,13 +36,13 @@ TEMPO_DESCER = 0.2
 VEL_DESCER = 75
 VEL_CORTE_PULO = -160
 TEMPO_COYOTE = 0.1
-VEL_DASH = 180
+VEL_DASH = 200
 TEMPO_DASH = 0.4
 DASH_COOLDOWN = 0.37
 COR_PLAYER_DASH = (190, 245, 255)
 PULOS_NO_AR = 1
 VEL_PULO_DUPLO = -290
-TEMPO_INVENCIVEL_DASH = 0.2
+TEMPO_INVENCIVEL_DASH = TEMPO_DASH
 VIDA_MAXIMA = 100
 TEMPO_INVENCIVEL_DANO = 1
 TEMPO_BUFFER_PULO = 0.1
@@ -50,38 +50,38 @@ TEMPO_BUFFER_PULO = 0.1
 # Gancho (segurar E perto de uma argola, depois de coletar o item)
 # Valores ajustados para os vãos de 240 px do CorredorGancho (argola a 202 px
 # acima dos pés na beirada): dá para prender já da beirada e soltar no pilar.
-ALCANCE_GANCHO = 250       # distância máxima (px) entre o player e a argola
-CORDA_MIN = 50             # corda mais curta possível (não encosta na argola)
-CORDA_MAX = 175            # comprimento máximo; acima disso a corda recolhe
-VEL_RECOLHER_CORDA = 300   # px/s com que a corda recolhe até CORDA_MAX
-ACEL_BALANCO = 300         # aceleração horizontal de A/D enquanto balança
-VEL_MAX_BALANCO = 380      # limite de velocidade pendurado
-ACEL_AR_IMPULSO = 520      # freio ao apertar contra o impulso depois de soltar
-ARRASTO_AR_IMPULSO = 90    # freio leve sem apertar nada depois de soltar
+ALCANCE_GANCHO = 250 # distância máxima entre o player e a argola
+CORDA_MIN = 50 # corda mais curta possível (não encosta na argola)
+CORDA_MAX = 175 # comprimento máximo da corda do gancho, acima disso a corda recolhe
+VEL_RECOLHER_CORDA = 300 # velocidade com que a corda recolhe até CORDA_MAX
+ACEL_BALANCO = 300 # aceleração horizontal de A/D enquanto balança
+VEL_MAX_BALANCO = 380 # limite de velocidade pendurado
+ACEL_AR_IMPULSO = 520 # freio ao apertar contra o impulso depois de soltar
+ARRASTO_AR_IMPULSO = 90 # freio leve sem apertar nada depois de soltar
 COR_CORDA = (210, 190, 140)
 
 # Garras (escalar paredes marcadas, depois de coletar o item)
-VEL_SUBIR_PAREDE = 95      # W/seta para cima
-VEL_DESCER_PAREDE = 140    # S/seta para baixo
-VEL_TOPO_PAREDE = -240     # impulso ao chegar no topo da parede (sobe na borda)
-TEMPO_SEM_AGARRE = 0.2     # depois de pular da parede, não agarra de novo logo
+VEL_SUBIR_PAREDE = 95 # W/seta para cima
+VEL_DESCER_PAREDE = 140 # S/seta para baixo
+VEL_TOPO_PAREDE = -240 # impulso ao chegar no topo da parede (sobe na borda)
+TEMPO_SEM_AGARRE = 0.2 # depois de pular da parede, não agarra de novo logo
 
 # Combate - revólver ultrassônico (disparos EMP)
-MUNICAO_MAX = 6            # balas no tambor
-CADENCIA_TIRO = 0.22       # tempo mínimo entre um tiro e outro (s)
-TEMPO_RECARGA = 1.1        # tempo para recarregar o tambor inteiro (s)
-VEL_TIRO = 420             # velocidade da bala (px/s)
-TEMPO_VIDA_TIRO = 0.7      # quanto tempo a bala existe antes de sumir (alcance = VEL * TEMPO)
-TAM_TIRO = 4               # tamanho (px) da hitbox da bala
-DANO_TIRO = 1              # dano de vida por bala
-SOBRECARGA_TIRO = 25       # quanto cada bala enche a barra de sobrecarga EMP do inimigo (0 a 100)
-COR_TIRO = (120, 230, 255)        # ciano neon (cor "tecnológica" do Bullseye)
+MUNICAO_MAX = 6 # balas no tambor
+CADENCIA_TIRO = 0.22 # tempo mínimo entre um tiro e outro (s)
+TEMPO_RECARGA = 1.1 # tempo para recarregar o tambor inteiro (s)
+VEL_TIRO = 420 # velocidade da bala (px/s)
+TEMPO_VIDA_TIRO = 0.7 # quanto tempo a bala existe antes de sumir (alcance = VEL * TEMPO)
+TAM_TIRO = 4 # tamanho (px) da hitbox da bala
+DANO_TIRO = 2 # dano de vida por bala
+SOBRECARGA_TIRO = 25 # quanto cada bala enche a barra de sobrecarga EMP do inimigo (0 a 100)
+COR_TIRO = (120, 230, 255) # ciano neon (cor "tecnológica" do Bullseye)
 COR_TIRO_NUCLEO = (235, 255, 255) # centro mais claro da bala
-TEMPO_IMPACTO = 0.12       # duração do faiscado quando a bala bate em algo (s)
+TEMPO_IMPACTO = 0.12  # duração do faiscado quando a bala bate em algo (s)
 # mira automática estilo Dead Cells: o player só mira para os lados, mas se tiver um inimigo
 # na frente dentro deste "cone", o tiro é redirecionado sozinho para ele
-ALCANCE_AUTOMIRA = 230     # distância máxima (px) para a mira travar em um inimigo
-ANGULO_AUTOMIRA = 50       # abertura do cone (graus para cima ou para baixo da horizontal)
+ALCANCE_AUTOMIRA = 230 # distância máxima (px) para a mira travar em um inimigo
+ANGULO_AUTOMIRA = 50 # abertura do cone (graus para cima ou para baixo da horizontal)
 COR_ALVO_MIRA = (255, 90, 90)  # cor das marcações em volta do inimigo travado
 
 # Combate - lâmina retrátil (combo de 3 golpes no botão direito do mouse)
@@ -130,10 +130,8 @@ PULO_ALTO = 560                     # velocidade do pulo esmagador
 VEL_INVESTIDA = 520                 # px/s durante a investida
 COMPRIMENTO_LASER = 560             # alcance do laser (px)
 ALCANCE_LAMINA = 60                 # tamanho da hitbox do golpe de lâmina (px na frente do chefe)
-COR_LAMINA = (220, 225, 235)
 CORES_FASE = None                   # definido no __init__ (usa a cor base na fase 1)
 _fonte = None                       # fonte da barra grande (criada na primeira vez que desenhar)
-
 
 # cor do menu do jogo
 COR_TITULO = (230, 230, 255)
@@ -182,8 +180,7 @@ MSG_GARRAS = "Garras obtidas!"
 DICA_GARRAS = "Segure a direção contra paredes marcadas. W sobe, S desce."
 TEMPO_AVISO_HABILIDADE = 4.5  # segundos que a instrução fica na tela
 
-# Drop da sucata: quando um inimigo morre por dano, ele solta de um valor mínimo e máximo de sucatas, sendo representadas, respectivamente por tuplas.
-# a chave do dicionario do drop das sucaras é o nome da classe do inimigo no arquivo inimigos.py
+# Drop da sucata: quando um inimigo morre por dano, solta entre (min, max) sucatas
 DROP_SUCATA = {
     "Kamikaze": (1, 1),
     "Atirador": (2, 2),
@@ -191,23 +188,23 @@ DROP_SUCATA = {
     "Bombardeiro": (2, 3),
     "Cacador": (3, 4),
 }
-DROP_PULO = -140     # define um impulso pra cima quando a sucata sai do inimigo quando ele morrer
-DROP_ESPALHA = 60    # espalha aleatoriamente as sucatas pra um lado ou pro outro (px/s), pra não nascerem empilhadas
+DROP_PULO = -140     # impulso pra cima quando a sucata sai do inimigo ao morrer
+DROP_ESPALHA = 60    # espalha aleatoriamente as sucatas (px/s)
 
 # Mercador (NPC que troca sucata por itens)
-CUSTO_CURA = 3 # define o custo para se obter a cura
-CUSTO_ARMADURA = 6 # define o custo para se obter a armadura
-COR_MERCADOR = (200, 160, 90)   # define um placeholder para o mercador
+CUSTO_CURA = 3
+CUSTO_ARMADURA = 6
+COR_MERCADOR = (200, 160, 90)
 LARGURA_NPC = 20
 ALTURA_NPC = 34
-ALCANCE_INTERACAO = 48   # distância em px do mercador em realação ao player para aparecer a a disponbilidade de falr com o mercador ao aperat "F"
+ALCANCE_INTERACAO = 48
 
 # Inventário
-MAX_ITEM_INVENTARIO = 9            # define a quantidade máxima de itens que cabe no inventário 
-LARGURA_SLOT = 44                  # define a caixinha de cada item
-ALTURA_SLOT = 54                   # define a altura da caixinnha quie vai ficar o item. Aparece a imagem em cima e a quantidade embaixo
-TAM_IMG_INVENTARIO = 32            # define o tamanho das imagens dos itens, elas são 32x32, então aparecem no tamanho original
-COR_SLOT_INVENTARIO = (28, 34, 48) # define a cor de fundo de cada caixinha
+MAX_ITEM_INVENTARIO = 9
+LARGURA_SLOT = 44
+ALTURA_SLOT = 54
+TAM_IMG_INVENTARIO = 32
+COR_SLOT_INVENTARIO = (28, 34, 48)
 
 # texto flutuante (aparece ao coletar um item)
 TEMPO_TEXTO = 2 # quanto tempo o texto fica na tela
@@ -281,7 +278,6 @@ CHANCE_CRITICO = 0.15         # 15% de chance
 MULT_CRITICO = 2              # dano dobrado no crítico
 
 # Dicas de atalhos (canto inferior direito, acima do nome da sala). H esconde/mostra.
-# cada item é (tecla, o que faz). pra adicionar outro atalho é só pôr mais uma linha aqui.
 ATALHOS_HUD = [
     ("I", "Abrir inventário"),
     ("TAB", "Mapa"),
