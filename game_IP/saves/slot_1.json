@@ -1,0 +1,15 @@
+{
+    "sala": "antecamara",
+    "spawn_x": 56,
+    "spawn_y": 215,
+    "sucata": 16,
+    "vida": 100,
+    "armadura": 0,
+    "tem_gancho": true,
+    "tem_garras": true,
+    "tempo": 1303.0553333330834,
+    "inventario": {
+        "cura": 0,
+        "armadura": 1
+    }
+}
