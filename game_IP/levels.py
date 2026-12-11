@@ -804,6 +804,9 @@ class Arena(Sala):
                 pg.Rect(400, 370, 160, 8),
                 pg.Rect(90, 380, 110, 8),
                 pg.Rect(760, 380, 110, 8),
+                # "tampa" da abertura: o player sobe por baixo e atravessa, mas o chefe
+                # pisa nela como se fosse chão (assim ele nunca cai no poço)
+                pg.Rect(inicio, chao, fim - inicio, 8),
             ],
             inimigos=[
                 Chefao(700, chao - 38),

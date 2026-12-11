@@ -294,6 +294,7 @@ class Patrulheiro(Inimigo):
         pos.y += 2
         tela.blit(img, pos)
         self.draw_barra_vida(tela)
+        
 class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
     COMPRIMENTO_MIRA = 300 #comprimento máximo do laser travado (px), igual pra todos os atiradores, independente do alcance
     _frames = None  # dict {nome_do_estado: [frames]}, compartilhado por todos os atiradores

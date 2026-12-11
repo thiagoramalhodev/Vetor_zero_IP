@@ -203,6 +203,7 @@ NOMES_SALAS = {
     "abobada": "Abóbada",
     "santuario": "Santuário",
 }
+TESTE_CHEFE = False   # TESTE DO CHEFE - TRUE PARA TESTAR
 
 TESTE_CHEFE = False   # TESTE DO CHEFE - TRUE PARA TESTAR
 
@@ -231,26 +232,18 @@ slot_atual = None  # qual save (1, 2 ou 3) está em uso
 cutscene_inicial = Cutscene("bullseye_cutscene_frames")
 estado = "menu"  # começa no menu
 
-# itens de teste na tela inicial (antecâmara), tudo no chão perto de onde o player nasce.
-# depois a gente espalha cada um pelas salas certas
+# item que vão servir como mecanismo de troca
 # Sucata (moeda de troca)
 sucatas_por_sala = {nome: [] for nome in salas}
-sucatas_por_sala["antecamara"] = [
-    Sucata(210, 234),
-    Sucata(230, 234),  # coladinha na outra, pra testar os textos empilhando
-    Sucata(260, 234),
-]
 lista_sucatas = sucatas_por_sala[sala_atual]
 
 # cura (só é pega quando a vida não está cheia)
 curas_por_sala = {nome: [] for nome in salas}
-curas_por_sala["antecamara"] = [Cura(160, 234)]
 lista_curas = curas_por_sala[sala_atual]
 
 # armadura (só é pega quando o player está sem armadura).
 # ela é mais alta (14 px), então o y sobe pra ela ficar em cima do chão (250)
 armaduras_por_sala = {nome: [] for nome in salas}
-armaduras_por_sala["antecamara"] = [Armadura(110, 234)]
 lista_armaduras = armaduras_por_sala[sala_atual]
 
 # itens de habilidade: cada um existe uma vez por partida (ao pegar, sai da lista;
@@ -304,15 +297,13 @@ def criar_texto_flutuante(lista, item, fonte, largura_sala):
 
     lista.append(novo_texto)
 
-
-# solta as sucatas de um inimigo ao morrer (sorteia entre min e max em DROP_SUCATA)
+# solta as sucatas de um inimigo ao morrer. a quantidade é sorteada entre o mínimo e o máximo do tipo do inimigo (DROP_SUCATA, no settings)
 def soltar_sucata(inimigo):
     minimo, maximo = DROP_SUCATA.get(type(inimigo).__name__, (1, 1))
     for _ in range(random.randint(minimo, maximo)):
         sucatas_por_sala[sala_atual].append(SucataSolta(
             inimigo.rect.centerx - TAM_COLETAVEL // 2,
             inimigo.rect.centery - TAM_COLETAVEL // 2))
-
 
 def salvar_jogo():
     if slot_atual is None:  # nenhum save escolhido, não há onde gravar

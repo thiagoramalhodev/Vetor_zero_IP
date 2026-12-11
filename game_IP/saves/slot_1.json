@@ -1,0 +1,15 @@
+{
+    "sala": "esquerda_baixo",
+    "spawn_x": 444,
+    "spawn_y": 485,
+    "sucata": 10,
+    "vida": 40,
+    "armadura": 0,
+    "tem_gancho": true,
+    "tem_garras": true,
+    "tempo": 1576.896999999429,
+    "inventario": {
+        "cura": 10,
+        "armadura": 0
+    }
+}
