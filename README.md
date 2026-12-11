@@ -116,7 +116,7 @@ Inventário do player
 ---
 
 ## Conceitos Aprendidos em Sala
-- Condicionais: usadas para construir boa parte das lógicas do jogo.
+- Condicionais: usadas para construir boa parte das lógicas do jogo, tudo o que for ação é preciso de condicionais para ditar como acontece.
 - Iteradores: usadas principalmente para atualização do jogo conforme a passagem do tempo (a logica das atualizações de frames por segundo)
 - Listas: Servem principalmente para serem iteradas, gerar o efeito de animações no jogo quando armazenam imagens, logica de inventario quando armazenam itens, blocos e estruturas quando armazenam formas fisicas, fases/salas, tem otimas utilidades de organizações das estruturas do jogo.
 - Tuplas: Usadas principalmente quando passamos uma sequencia de indices ou constantes que não devem ser alteradas, tuplas garantem mais isso do que listas e são mais leves também
