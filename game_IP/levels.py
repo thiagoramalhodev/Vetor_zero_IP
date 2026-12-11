@@ -408,8 +408,6 @@ class SalaMercador(Sala):
 
     def draw(self, tela):
         super().draw(tela)
-        pg.draw.rect(tela, (50, 74, 96), self.nicho, 3)
-        tema.desenhar_bloco(tela, self.balcao)
 
 
 # ============================================================================

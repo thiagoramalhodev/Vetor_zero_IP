@@ -124,7 +124,9 @@ class ProjetilPlayer:
 
 
 class Player:
-    def __init__(self, x, y):
+    def __init__(self, x, y, som_tiro=None, som_lamina=None):
+        self.som_tiro = som_tiro
+        self.som_lamina = som_lamina
         # coordenada de spawn para ser feito o respawn quando necessario.
         self.spawn = pg.Vector2(x, y)
         # (retângulo) corpo prótotipo do player para colisão e para referencial.
@@ -744,6 +746,8 @@ class Player:
         self.cooldown_tiro = CADENCIA_TIRO
         origem = self._boca_arma()
         self.projeteis.append(ProjetilPlayer(origem.x, origem.y, self.mira))
+        if self.som_tiro:
+            self.som_tiro.play()
         self.atirar()  # animação de tiro (everton)
         if self.municao == 0:
             self.iniciar_recarga()  # tambor vazio: recarrega sozinho
@@ -775,6 +779,8 @@ class Player:
 
     # inicia o próximo golpe do combo (1, 2 ou 3)
     def atacar_lamina(self):
+        if self.som_lamina:
+            self.som_lamina.play()
         self.lamina_buffer = False
         self.lamina_golpe = self.lamina_combo + 1
         self.lamina_tempo = LAMINA_DURACAO

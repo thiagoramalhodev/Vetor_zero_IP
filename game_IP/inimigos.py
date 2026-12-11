@@ -1,7 +1,5 @@
-from pathlib import Path
 import pygame as pg
 import player
-from animacao import load_strip, Animation
 from settings import (GRAVIDADE, LARGURA, ALTURA, VEL_MAX_QUEDA, COR_INIMIGO,
                         VEL_INIMIGO, COR_ATIRADOR, COR_PROJETIL_INIMIGO,
                         VEL_PROJETIL_INIMIGO, COR_BOMBARDEIRO, VEL_BOMBARDEIRO, COR_FAIXA_DANO,
@@ -11,7 +9,11 @@ from settings import (GRAVIDADE, LARGURA, ALTURA, VEL_MAX_QUEDA, COR_INIMIGO,
                         VEL_FAIXA_DANO_INIMIGO, COR_CACADOR, VEL_CACADOR, COR_KAMIKAZE, VEL_KAMIKAZE,
                         FASE2_VIDA, FASE3_VIDA, TEMPO_INTRO, MULT_VEL, COOLDOWN_ATAQUE,
                         PULO_CURTO, PULO_ALTO, VEL_INVESTIDA, COMPRIMENTO_LASER, ALCANCE_LAMINA,
-                        COR_LAMINA)    
+                        COR_LAMINA) 
+from animacao import load_strip, Animation   
+from pathlib import Path
+
+PASTA_BASE = Path(__file__).resolve().parent  # pasta game_IP
 import math
 import random
 
@@ -175,7 +177,7 @@ class Inimigo:
         prop_atrasada = max(0, min(self.vida_atrasada / self.vida_maxima, 1))
 
         x = self.rect.centerx - LARGURA_BARRA_INIMIGO // 2
-        y = self.rect.top - OFFSET_BARRA_INIMIGO
+        y = self.rect.top - OFFSET_BARRA_INIMIGO - 10
 
         fundo = pg.Rect(x, y, LARGURA_BARRA_INIMIGO, ALTURA_BARRA_INIMIGO)
         faixa = pg.Rect(x, y, round(LARGURA_BARRA_INIMIGO * prop_atrasada), ALTURA_BARRA_INIMIGO)
@@ -196,7 +198,8 @@ class Inimigo:
 
 #classe para projéteis disparados pelos inimigos.
 class ProjetilInimigo: 
-    def __init__(self, x, y, vx, vy, raio=3, cor=COR_PROJETIL_INIMIGO, distancia_max=300):
+    def __init__(self, x, y, vx, vy, raio=3, cor=COR_PROJETIL_INIMIGO, distancia_max=300, frames=None, fps=14):
+        self.anim = None
         self.pos = pg.Vector2(x, y) #posição exata do projétil
         self.origem = pg.Vector2(x, y) #ponto de onde o projétil saiu
         self.vel = pg.Vector2(vx, vy) #velocidade do projétil
@@ -204,8 +207,14 @@ class ProjetilInimigo:
         self.cor = cor
         self.ativo = True #booleano para saber se o projétil está ativo ou não
         self.distancia_max = distancia_max #distância (px) até o projétil sumir
+        if frames:
+            angulo = -math.degrees(math.atan2(vy, vx))  # pygame gira no sentido anti-horário
+            girados = [pg.transform.rotate(f, angulo) for f in frames]  # gira uma vez só, aqui
+            self.anim = Animation(girados, fps, True)
 
     def update(self, dt, solidos, player, largura_mapa=LARGURA, altura_mapa=ALTURA):
+        if self.anim:
+            self.anim.update(dt)
         self.pos += self.vel * dt #desloca posição real multiplicando pelos tempo do frame
         self.rect.center = (round(self.pos.x), round(self.pos.y)) #sincroniza o centro da hitbox com a posição
 
@@ -224,42 +233,98 @@ class ProjetilInimigo:
             player.receber_dano() #jogador toma dano
             self.ativo = False #projétil some
     
-    def draw(self, tela): #desenhar o projétil na tela, provisório até implementar sprites
-        pg.draw.rect(tela, self.cor, self.rect)
+    def draw(self, tela):
+        if self.anim:
+            img = self.anim.imagem
+            tela.blit(img, img.get_rect(center=self.rect.center))
+        else:
+            pg.draw.rect(tela, self.cor, self.rect)
 
 #========================================================================================================================        
 #========================================================================================================================
 
 
 class Patrulheiro(Inimigo):
+    _frames = None  # carregados uma vez só, compartilhados por todos os patrulheiros
+
+    @classmethod
+# carrega só na primeira vez (precisa do display já criado por causa do convert_alpha)
+    def _carregar_frames(cls):
+        if cls._frames is None:
+            frames = load_strip(
+                str(PASTA_BASE / "assets" / "inimigos" / "patrulheiro" / "spritesheet_patrulheiro.png"), 9
+            )
+            # área realmente ocupada pelo caranguejo, somando todos os frames
+            # (usa a mesma área em todos para a animação não "pular" de posição)
+            area = frames[0].get_bounding_rect()
+            for f in frames[1:]:
+                area = area.union(f.get_bounding_rect())
+            cls._frames = [f.subsurface(area).copy() for f in frames]
+        return cls._frames
 
     def __init__(self, x, y, vida=12, velocidade=VEL_INIMIGO, cor=COR_INIMIGO):
-        super().__init__(x, y, vida=vida, velocidade=velocidade, cor=cor)
-
+        super().__init__(x, y,largura=40, altura=28, vida=vida, velocidade=velocidade, cor=cor)
+        # cada inimigo tem a sua própria Animation, com seu próprio tempo
+        self.anim = Animation(self._carregar_frames(), fps=10, loop=True)
+        self.anim.tempo = 0  # só se sua Animation tiver esse atributo; senão apague esta linha
 
     def update(self, dt, solidos, plataformas, player, projeteis):
         self.atualizar_barra_vida(dt)
-        if self.no_chao and not self.sensor_chao(solidos, plataformas): #se tá pisando no chão e tem chão à frente
-            self.direcao *= -1 #inverte a direção do inimigo
+        self.anim.update(dt)  # <-- avança a animação
 
-        #aplicação da física: define velocidade no eixo x, aplica gravidade e resolve colisões
-        self.vel.x = self.direcao * self.velocidade 
+        if self.no_chao and not self.sensor_chao(solidos, plataformas):
+            self.direcao *= -1
+
+        self.vel.x = self.direcao * self.velocidade
         self.aplicar_gravidade(dt)
         bateu = self.mover_e_colidir(dt, solidos, plataformas)
 
         if bateu:
-            self.direcao *= -1 #se bateu também inverte o sentido
+            self.direcao *= -1
 
-        #define interação com o jogador
-        #no momento, faz o player respawnar caso colida, pois ainda não possui HP
         if self.rect.colliderect(player.rect):
             player.receber_dano()
 
+    def draw(self, tela):
+        img = self.anim.imagem
+        if self.direcao == -1:
+            img = pg.transform.flip(img, True, False)  # espelha quando anda pra esquerda
+        # o sprite (68x68) é maior que a hitbox (20x30): alinha pelo centro-baixo
+        pos = img.get_rect(midbottom=self.rect.midbottom)
+        pos.y += 2
+        tela.blit(img, pos)
+        self.draw_barra_vida(tela)
 class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
     COMPRIMENTO_MIRA = 300 #comprimento máximo do laser travado (px), igual pra todos os atiradores, independente do alcance
-
+    _frames = None  # dict {nome_do_estado: [frames]}, compartilhado por todos os atiradores
+    FPS = {'aguardando': 6, 'mirando': 12, 'travado': 16, 'disparo': 20}
+    DURACAO_DISPARO = 3 / 20  # 3 frames a 20 fps
+    ARTE_OLHA_DIREITA = True    # se a arte original olha para a esquerda, troque para False
+    OLHO = (34, 37)             # (x a partir da esquerda da imagem, y a partir do chão): o mesmo ponto que você já usa no draw
+    RAIO_PUPILA = 2             # quantos pixels a pupila anda dentro do olho
+    CORTE_INCLINACAO = 0.55     # a partir de que altura (0 a 1) o sprite "inclina" (topo = cabeça/tronco)
+    INCLINACAO_MAX = 2          # pixels que o topo se desloca em direção ao player
+    @classmethod
+    def _carregar_frames(cls):
+        if cls._frames is None:
+            pasta = PASTA_BASE / "assets" / "inimigos" / "atirador"
+            cls._frames = {
+                'aguardando': load_strip(str(pasta / "atirador_aguardando.png"), 4),
+                'mirando':    load_strip(str(pasta / "atirador_mirando.png"), 4),
+                'travado':    load_strip(str(pasta / "atirador_travado.png"), 4),
+                'disparo':    load_strip(str(pasta / "atirador_disparo.png"), 3),
+            }
+        return cls._frames
+    _frames_proj = None
+    @classmethod
+    def _carregar_proj(cls):
+        if cls._frames_proj is None:
+            cls._frames_proj = load_strip(
+                str(PASTA_BASE / "assets" / "inimigos" / "atirador" / "atirador_projetil.png"), 4)
+        return cls._frames_proj
+    
     def __init__(self, x, y, vida=6, cadencia=2.0, alcance=260, vel_projetil=VEL_PROJETIL_INIMIGO, tempo_carga=0.4, tempo_trava=0.5, cor=COR_ATIRADOR):
-        super().__init__(x, y, largura=20, altura=30, vida=vida, cor=cor)
+        super().__init__(x, y, largura=32, altura=50, vida=vida, cor=cor)
         
         self.cadencia = cadencia #cooldown entre disparos
         self.alcance = alcance
@@ -271,10 +336,30 @@ class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
         self.timer = 0.6 #delay pra evitar que atire logo no inicio
         self.direcao_mira = None #vetor unitário da mira (sempre Vector2 ou None)
         self.fim_mira = None #ponto final da linha de mira, calculado quando a mira trava
+        self.nome_anim = 'aguardando'
+        self.anim = Animation(self._carregar_frames()['aguardando'], self.FPS['aguardando'], True)
+        self.timer_disparo = 0.0  # enquanto > 0, toca a animação de disparo
+        self.olhar = pg.Vector2(1, 0)
+
+    def _tocar(self, nome, loop=True):
+        if nome != self.nome_anim:
+            self.nome_anim = nome
+            self.anim = Animation(self._carregar_frames()[nome], self.FPS[nome], loop)
+
+    def _atualizar_olhar(self, dt, player):
+        if self.estado == 'travado' and self.direcao_mira:
+            alvo = pg.Vector2(self.direcao_mira)      # mira travada: olhar congela na linha do tiro
+        elif player.vivo:
+            alvo = self.direcao_para(player)          # senão, segue o centro do player
+        else:
+            alvo = pg.Vector2(self.direcao, 0)
+        novo = self.olhar.lerp(alvo, min(1.0, 12 * dt))   # 12 = rapidez do acompanhamento
+        self.olhar = novo.normalize() if novo.length() > 0.2 else alvo
 
     #mecânicas feitas na classe inimigo
     def update(self, dt, solidos, plataformas, player, projeteis):
         self.atualizar_barra_vida(dt)
+        self._atualizar_olhar(dt, player)
         self.aplicar_gravidade(dt)
         self.mover_e_colidir(dt, solidos, plataformas, colidir_plataformas=False)
 
@@ -282,13 +367,15 @@ class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
             self.timer -= dt
 
         if self.estado == 'aguardando': #inimigo esperando cooldown acabar
-            self.olhar_para(player)
+            if abs(player.rect.centerx - self.rect.centerx) > 6:
+                self.olhar_para(player)
             if self.timer <= 0 and self.distancia_para(player) <= self.alcance: #verica se o tempo zerou e se o jogador tá no alcance
                 self.estado = 'mirando' #muda de estado para mirar
                 self.timer = self.tempo_carga #reseta o timer para o tempo de carga do tiro
                 self.direcao_mira = self.direcao_para(player) #direção inicial da mira (vetor unitário)
         elif self.estado == 'mirando': #mira ainda acompanha o player
-            self.olhar_para(player)
+            if abs(player.rect.centerx - self.rect.centerx) > 6:
+                self.olhar_para(player)
             self.direcao_mira = self.direcao_para(player) #atualiza a direção pra acompanhar o centro do player
             if self.timer <= 0: #acabou o tempo de acompanhar: TRAVA a mira
                 self.estado = 'travado'
@@ -303,7 +390,12 @@ class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
                 self.fim_mira = None
         if self.rect.colliderect(player.rect):
             player.receber_dano()
-        
+        if self.timer_disparo > 0:
+            self.timer_disparo -= dt
+            self._tocar('disparo', loop=False)
+        else:
+            self._tocar(self.estado)  # 'aguardando', 'mirando' ou 'travado' têm o mesmo nome do estado
+        self.anim.update(dt)
 
     #avança a partir do atirador na direção travada até bater num sólido, no alcance máximo ou na borda da sala
     def calcular_fim_mira(self, solidos, passo=4):
@@ -319,6 +411,7 @@ class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
         return ponto
 
     def atirar(self, projeteis): #cria o projétil na direção que ficou travada
+        self.timer_disparo = self.DURACAO_DISPARO
         direcao_tiro = pg.Vector2(self.direcao_mira) if self.direcao_mira else pg.Vector2(self.direcao, 0)
         vel = direcao_tiro * self.vel_projetil
         origem = pg.Vector2(self.rect.center)
@@ -328,31 +421,80 @@ class Atirador(Inimigo): #inimigo atirador fixo(estilo torreta)
         else: #sem mira calculada: usa o comprimento máximo
             distancia = self.COMPRIMENTO_MIRA
 
-        projeteis.append(ProjetilInimigo(origem.x, origem.y, vel.x, vel.y, distancia_max=distancia))
+        projeteis.append(ProjetilInimigo(origem.x, origem.y, vel.x, vel.y,
+                                                distancia_max=distancia,
+                                                frames=self._carregar_proj()))
+        
+    def draw(self, tela):
+        img = self.anim.imagem
+        # 1) espelha conforme o lado do player (o draw antigo nunca espelhava)
+        espelhar = (self.direcao == 1) != self.ARTE_OLHA_DIREITA
+        if espelhar:
+            img = pg.transform.flip(img, True, False)
+        pos = img.get_rect(midbottom=self.rect.midbottom)
+        # 2) inclinação: a parte de cima se desloca em direção ao player, a base fica fixa
+        w, h = img.get_size()
+        corte = int(h * self.CORTE_INCLINACAO)
+        dx = round(self.olhar.x * self.INCLINACAO_MAX)
+        tela.blit(img.subsurface((0, corte, w, h - corte)), (pos.x, pos.y + corte))
+        tela.blit(img.subsurface((0, 0, w, corte)), (pos.x + dx, pos.y))
 
-    def draw(self, tela): #renderizar o inimigo e seus efeitos visuais
-        if self.estado == 'mirando':
-            cor_atual = (255, 240, 120) #amarelo claro: ainda acompanhando o player
-        elif self.estado == 'travado':
-            cor_atual = (255, 140, 60) #laranja: mira travada, tiro saindo
-        else:
-            cor_atual = self.cor
-        pg.draw.rect(tela, cor_atual, self.rect) #desenha o atirador
+        # 3) posição do olho (considerando o espelhamento e a inclinação do topo)
+        ox = pos.right - self.OLHO[0] if espelhar else pos.left + self.OLHO[0]
+        inicio = pg.Vector2(ox + dx, pos.bottom - self.OLHO[1])
 
-        inimigo_centro = pg.Vector2(self.rect.center)
-        inicio = inimigo_centro
+        # 4) pupila que se mexe dentro do olho
+        pg.draw.rect(tela, (40, 0, 0), (round(inicio.x) - 2, round(inicio.y) - 2, 4, 4))   # "buraco" do olho
+        p = inicio + self.olhar * self.RAIO_PUPILA
+        pg.draw.rect(tela, (255, 70, 50), (round(p.x) - 1, round(p.y) - 1, 2, 2))          # pupila
+
+        # 5) linhas de mira (as mesmas de antes, saindo do olho)
         if self.estado == 'mirando' and self.direcao_mira:
             fim = inicio + self.direcao_mira * 28
-            pg.draw.line(tela, (255, 200, 90), inicio, fim, 1) #linha curta e fina, ainda se mexendo
+            pg.draw.line(tela, (255, 200, 90), inicio, fim, 1)
         elif self.estado == 'travado' and self.fim_mira:
-            piscando = self.timer < self.tempo_trava * 0.4 #nos últimos 40% da trava a linha pisca (aviso de tiro iminente)
+            piscando = self.timer < self.tempo_trava * 0.4
             if not piscando or int(self.timer * 20) % 2 == 0:
-                pg.draw.line(tela, (255, 60, 60), inicio, self.fim_mira, 2) #linha fixa vermelha até o ponto de impacto
-
-        self.draw_barra_vida(tela) #barra de vida por cima de tudo
+                pg.draw.line(tela, (255, 60, 60), inicio, self.fim_mira, 2)
+        self.draw_barra_vida(tela)
 
 class Bombardeiro(Inimigo):  # voador que patrulha no ar e avança em investidas contra o player
     # estados: 'patrulha' -> 'preparando' -> 'investindo' -> 'recuperando' -> 'patrulha'
+    FPS = {
+    'patrulha': 8,
+    'preparando': 10,
+    'investindo': 16,
+    'recuperando': 8,
+    'atordoado': 8
+}
+
+    _frames = None
+
+    @classmethod
+    def _carregar_frames(cls):
+        if cls._frames is None:
+            pasta = PASTA_BASE / "assets" / "inimigos" / "bombardeiro"
+
+            cls._frames = {
+                'patrulha': load_strip(
+                    str(pasta / "bombardeiro_patrulha.png"), 6
+                ),
+                'preparando': load_strip(
+                    str(pasta / "bombardeiro_preparando.png"), 6
+                ),
+                'investindo': load_strip(
+                    str(pasta / "bombardeiro_investindo.png"), 6
+                ),
+                'recuperando': load_strip(
+                    str(pasta / "bombardeiro_recuperando.png"), 6
+                ),
+                'atordoado': load_strip(
+                    str(pasta / "bombardeiro_atordoado.png"), 6
+                )
+            }
+
+        return cls._frames
+
     def __init__(self, x, y, vida=4, alcance=240, cooldown_investida=1.6, tempo_preparo=0.6,
                  vel_investida=380, dist_investida=260, tempo_recuperacao=0.5,
                  cor=COR_BOMBARDEIRO, **_args_antigos):  # **_args_antigos: aceita parâmetros da versão que soltava bombas
@@ -370,7 +512,20 @@ class Bombardeiro(Inimigo):  # voador que patrulha no ar e avança em investidas
         self.amplitude = 14                             # quanto sobe e desce em relação à altura de spawn (px)
         self.dir_investida = pg.Vector2(self.direcao, 0)  # direção da investida (travada no fim do preparo)
         self.atordoado = False                          # True se bateu numa parede durante a investida
+        self.nome_anim = None
+        self.anim = None
+        self._tocar('patrulha')
 
+    def _tocar(self, nome):
+        if nome != self.nome_anim:
+            self.nome_anim = nome
+
+            self.anim = Animation(
+                self._carregar_frames()[nome],
+                self.FPS[nome],
+                True
+            )
+            
     def _linha_livre(self, player, solidos):  # True se não há sólido entre o bombardeiro e o player
         inicio = self.rect.center
         fim = player.rect.center
@@ -478,23 +633,29 @@ class Bombardeiro(Inimigo):  # voador que patrulha no ar e avança em investidas
 
         if self.rect.colliderect(player.rect): #contato direto causa dano
             player.receber_dano()
+            
+        nome_anim = self.estado
+        if self.estado == 'recuperando' and self.atordoado:
+            nome_anim = 'atordoado'
+        self._tocar(nome_anim)
+        # Atualiza os frames
+        self.anim.update(dt)
 
     def draw(self, tela):
-        cor_atual = self.cor
-        rect = self.rect.copy()
-        centro = pg.Vector2(self.rect.center)
-        if self.estado == 'preparando':
-            if self.timer > self.tempo_preparo * 0.4: #ainda mirando: linha curta e fina
-                pg.draw.line(tela, (130, 190, 255), centro, centro + self.dir_investida * 28, 1) #azul claro
-            else: #travado: linha azul mostrando o caminho da investida
-                pg.draw.line(tela, (40, 120, 255), centro, centro + self.dir_investida * self.dist_investida, 2) #azul forte
-        elif self.estado == 'investindo':
-            cor_atual = (255, 120, 60)
-            pg.draw.line(tela, (255, 170, 90), centro, centro - self.dir_investida * 26, 3) #rastro
-        elif self.estado == 'recuperando' and self.atordoado:
-            cor_atual = (150, 150, 150) #tonto
-
-        pg.draw.rect(tela, cor_atual, rect)
+        img = self.anim.imagem
+        # A arte original olha para a esquerda.
+        # Espelha quando precisar olhar para a direita.
+        direcao_visual = self.direcao
+        if self.estado in ('preparando', 'investindo', 'recuperando'):
+            if self.dir_investida.x != 0:
+                direcao_visual = 1 if self.dir_investida.x > 0 else -1
+        if direcao_visual == 1:
+            img = pg.transform.flip(img, True, False)
+        # Ajusta o tamanho para o jogo.
+        img = pg.transform.scale(img, (80, 64))
+        # Centraliza o personagem na hitbox.
+        pos = img.get_rect(center=self.rect.center)
+        tela.blit(img, pos)
         self.draw_barra_vida(tela)
 
 
@@ -503,6 +664,50 @@ class Cacador(Inimigo):  # persegue o player no chão e atira nas 8 direções (
     #direita, baixo-direita, baixo, baixo-esquerda, esquerda, cima-esquerda, cima, cima-direita
     DIRECOES = [(1, 0), (0.7071, 0.7071), (0, 1), (-0.7071, 0.7071),
                 (-1, 0), (-0.7071, -0.7071), (0, -1), (0.7071, -0.7071)]
+    _frames_proj = None
+    @classmethod
+    def _carregar_proj(cls):
+        if cls._frames_proj is None:
+            cls._frames_proj = load_strip(
+                str(PASTA_BASE / "assets" / "inimigos" / "cacador" / "cacador_projetil.png"), 4)
+        return cls._frames_proj
+    FPS = {'idle': 6, 'patrulha': 8, 'perseguindo': 14, 'mirando': 20, 'disparo': 15}
+    DURACAO_DISPARO = 3 / 15
+    DIRS_MIRA = ('e', 'se', 's', 'ne', 'n')
+    _frames = None
+
+    @classmethod
+    def _carregar_frames(cls):
+        if cls._frames is None:
+            pasta = PASTA_BASE / "assets" / "inimigos" / "cacador"
+            f = {
+                'idle':        load_strip(str(pasta / "cacador_idle.png"), 4),
+                'patrulha':    load_strip(str(pasta / "cacador_patrulha.png"), 6),
+                'perseguindo': load_strip(str(pasta / "cacador_perseguindo.png"), 6),
+            }
+            for d in cls.DIRS_MIRA:
+                f[f'mirando_{d}'] = load_strip(str(pasta / f"cacador_mirando_{d}.png"), 4)
+                f[f'disparo_{d}'] = load_strip(str(pasta / f"cacador_disparo_{d}.png"), 3)
+            cls._frames = f
+        return cls._frames
+    
+    def _tocar(self, nome, loop=True):
+        if nome != self.nome_anim:
+            self.nome_anim = nome
+            # Identifica o FPS de acordo com o tipo de animação
+            if nome.startswith('mirando_'):
+                fps = self.FPS['mirando']
+            elif nome.startswith('disparo_'):
+                fps = self.FPS['disparo']
+            else:
+                fps = self.FPS[nome]
+
+            self.anim = Animation(
+                self._carregar_frames()[nome],
+                fps,
+                loop
+            )
+
 
     def __init__(self, x, y, vida=8, velocidade=VEL_CACADOR, cadencia=1.6,
                  alcance_visao=220, alcance_tiro=130, altura_visao=110, tolerancia_angulo=18,
@@ -520,6 +725,19 @@ class Cacador(Inimigo):  # persegue o player no chão e atira nas 8 direções (
         self.timer = 0.0
         self.dir_mira = pg.Vector2(1, 0)            # direção visual da arma (acompanha o player)
         self.dir_tiro = pg.Vector2(1, 0)            # direção travada do disparo
+        self.timer_disparo = 0.0
+        self.nome_anim = None
+        self.anim = None
+        self._tocar('patrulha')
+
+    def _mira_visual(self, d):
+        """devolve (sufixo do sprite, espelhar?) para um dos 8 vetores de mira"""
+        if d.x == 0:
+            nome = 's' if d.y > 0 else 'n'
+            return nome, self.direcao == -1
+        if d.y == 0:
+            return 'e', d.x < 0
+        return ('se' if d.y > 0 else 'ne'), d.x < 0
 
     def _linha_livre(self, player, solidos):  # True se não há sólido entre o caçador e o player
         inicio = self.rect.center
@@ -596,33 +814,72 @@ class Cacador(Inimigo):  # persegue o player no chão e atira nas 8 direções (
         if bateu and self.estado == 'patrulha':
             self.direcao *= -1
 
+        sufixo, _ = self._mira_visual(self.dir_mira)
+        if self.timer_disparo > 0:
+            self.timer_disparo -= dt
+            self._tocar(f'disparo_{sufixo}', loop=False)
+        elif self.estado == 'mirando':
+            self._tocar(f'mirando_{sufixo}')
+        elif self.estado == 'perseguindo':
+            self._tocar('perseguindo' if abs(self.vel.x) > 1 else 'idle')
+        else:
+            self._tocar('patrulha')
+        self.anim.update(dt)
+
         if self.rect.colliderect(player.rect): #contato direto causa dano
             player.receber_dano()
 
     def atirar(self, projeteis): #projétil sai da ponta da arma na direção travada
+        self.timer_disparo = self.DURACAO_DISPARO
+        self.dir_mira = pg.Vector2(self.dir_tiro)
         d = self.dir_tiro
         origem = pg.Vector2(self.rect.centerx, self.rect.centery - 4) + d * (self.rect.width // 2 + 2)
         vel = d * self.vel_projetil
         projeteis.append(ProjetilInimigo(origem.x, origem.y, vel.x, vel.y,
-                                         distancia_max=self.alcance_tiro + 80))
+                                         distancia_max=self.alcance_tiro + 80,
+                                         frames=self._carregar_proj(), fps=18))
 
     def draw(self, tela):
-        mirando = self.estado == 'mirando'
-        if mirando: #pisca branco/vermelho durante a mira (aviso de tiro iminente)
-            cor_atual = (255, 255, 255) if int(self.timer * 20) % 2 == 0 else (255, 70, 70)
-        else:
-            cor_atual = self.cor
-        pg.draw.rect(tela, cor_atual, self.rect)
-
-        #cano da arma: aponta na direção atual (8 direções)
-        centro = pg.Vector2(self.rect.centerx, self.rect.centery - 4)
-        base = centro + self.dir_mira * 4
-        ponta = centro + self.dir_mira * (self.rect.width // 2 + 6)
-        pg.draw.line(tela, (30, 30, 30), base, ponta, 3)
+        img = self.anim.imagem
+        _, espelhar = self._mira_visual(self.dir_mira)
+        mirando = self.estado == 'mirando' or self.timer_disparo > 0
+        if not mirando:
+            espelhar = self.direcao == -1   # andando/idle: segue a direção do movimento
+        if espelhar:
+            img = pg.transform.flip(img, True, False)
+        pos = img.get_rect(midbottom=self.rect.midbottom)
+        tela.blit(img, pos)
         self.draw_barra_vida(tela)
 
 class Kamikaze(Inimigo):  # pequeno e rápido: avisa, corre em linha reta até o player e explode
     # estados: 'patrulha' -> 'alerta' -> 'correndo' -> explode (ou desiste e volta pra 'patrulha')
+    _frames = None
+    FPS = {
+        'patrulha': 8,
+        'alerta': 12,
+        'correndo': 14,
+        'explodindo': 12
+    }
+    @classmethod
+    def _carregar_frames(cls):
+        if cls._frames is None:
+            pasta = PASTA_BASE / "assets" / "inimigos" / "kamikaze"
+            cls._frames = {
+                'patrulha': load_strip(
+                    str(pasta / "kamikaze_patrulha.png"), 4
+                ),
+                'alerta': load_strip(
+                    str(pasta / "kamikaze_alerta.png"), 4
+                ),
+                'correndo': load_strip(
+                    str(pasta / "kamikaze_correndo.png"), 4
+                ),
+                'explodindo': load_strip(
+                    str(pasta / "kamikaze_explosao.png"), 6
+                )
+            }
+        return cls._frames
+    
     def __init__(self, x, y, vida=2, velocidade=VEL_KAMIKAZE, alcance_visao=200, altura_visao=60,
                  tempo_alerta=0.35, tempo_pavio=2.5, raio_explosao=40, dano=3, cor=COR_KAMIKAZE):
         super().__init__(x, y, largura=14, altura=14, vida=vida, velocidade=velocidade, cor=cor)
@@ -635,18 +892,58 @@ class Kamikaze(Inimigo):  # pequeno e rápido: avisa, corre em linha reta até o
         self.estado = 'patrulha'
         self.cooldown = 0.8                   # delay inicial para não atacar logo de cara
         self.timer = 0.0
+        self.nome_anim = None
+        self.anim = None
+        self.timer_explosao = 0.0
+        self._tocar('patrulha')
+
+    def _tocar(self, nome, loop=True):
+        if nome != self.nome_anim:
+            self.nome_anim = nome
+
+            self.anim = Animation(
+                self._carregar_frames()[nome],
+                self.FPS[nome],
+                loop
+            )
 
     def _linha_livre(self, player, solidos):  # True se não há sólido entre o kamikaze e o player
         inicio = self.rect.center
         fim = player.rect.center
         return not any(s.clipline(inicio, fim) for s in solidos)
 
-    def explodir(self, player):  # morre e machuca o player se ele estiver dentro do raio
-        self.vivo = False
-        if player.vivo and pg.Vector2(self.rect.center).distance_to(player.rect.center) <= self.raio_explosao:
-            player.receber_dano(self.dano)  
-
+    
+    def explodir(self, player):
+        # Evita iniciar a explosão mais de uma vez
+        if self.estado == 'explodindo':
+            return
+        self.estado = 'explodindo'
+        # Para o movimento
+        self.vel.x = 0
+        self.vel.y = 0
+        # Inicia a animação sem loop
+        self._tocar('explodindo', loop=False)
+        # Tempo necessário para reproduzir todos os frames
+        self.timer_explosao = (
+            len(self._carregar_frames()['explodindo'])
+            / self.FPS['explodindo']
+        )
+        # Aplica dano apenas uma vez
+        if (player.vivo and
+            pg.Vector2(self.rect.center).distance_to(
+                player.rect.center
+            ) <= self.raio_explosao):
+            player.receber_dano(self.dano)
+    
     def update(self, dt, solidos, plataformas, player, projeteis):
+        # Se estiver explodindo, apenas reproduz a animação
+        if self.estado == 'explodindo':
+            self.anim.update(dt)
+            self.timer_explosao -= dt
+            if self.timer_explosao <= 0:
+                self.vivo = False
+            return
+        
         self.atualizar_barra_vida(dt)
         self.timer -= dt
         if self.cooldown > 0:
@@ -685,21 +982,57 @@ class Kamikaze(Inimigo):  # pequeno e rápido: avisa, corre em linha reta até o
             return
         if not player.invencivel_dash and self.rect.colliderect(player.rect):   # contato direto: explode (ignora durante o rolamento)
             self.explodir(player)
+            return
+        # Seleciona a animação correspondente ao estado atual
+        if self.estado in ('patrulha', 'alerta', 'correndo'):
+            self._tocar(self.estado)
+
+        self.anim.update(dt)
 
     def draw(self, tela):
-        cor_atual = self.cor
-        rect = self.rect.copy()
 
+        # Animação da explosão
+        if self.estado == 'explodindo':
+            img = self.anim.imagem
+
+            # Explosão maior, centralizada no inimigo
+            pos = img.get_rect(center=self.rect.center)
+            tela.blit(img, pos)
+            return
+
+        # Animações normais
+        img = self.anim.imagem
+
+        # Espelha o sprite quando estiver virado para a esquerda
+        if self.direcao == -1:
+            img = pg.transform.flip(img, True, False)
+
+        # Sprite alinhado pela base da hitbox
+        pos = img.get_rect(midbottom=self.rect.midbottom)
+        tela.blit(img, pos)
+
+        # Efeitos visuais durante o alerta
         if self.estado == 'alerta':
-            cor_atual = (255, 255, 255) if int(self.timer * 25) % 2 == 0 else (255, 70, 70)  # pisca rápido
-            rect.x += int(self.timer * 80) % 3 - 1  # treme
-            pg.draw.circle(tela, (255, 140, 60), self.rect.center, self.raio_explosao, 1)  # mostra a área da explosão
+            pg.draw.circle(
+                tela,
+                (255, 140, 60),
+                self.rect.center,
+                self.raio_explosao,
+                1
+            )
+        # Rastro durante a corrida
         elif self.estado == 'correndo':
-            cor_atual = (255, 120, 60)
-            rastro = pg.Vector2(self.rect.center) - pg.Vector2(self.direcao, 0) * 16
-            pg.draw.line(tela, (255, 170, 90), self.rect.center, rastro, 2)  # rastro de velocidade
-
-        pg.draw.rect(tela, cor_atual, rect)
+            rastro = (
+                pg.Vector2(self.rect.center)
+                - pg.Vector2(self.direcao, 0) * 16
+            )
+            pg.draw.line(
+                tela,
+                (255, 170, 90),
+                self.rect.center,
+                rastro,
+                2
+            )
         self.draw_barra_vida(tela)
 
 class Chefao(Inimigo):  # chefe final: corre de um lado pro outro, usa laser, lâminas, investida e pulo esmagador

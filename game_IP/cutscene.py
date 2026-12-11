@@ -12,6 +12,8 @@ class Cutscene:
 
     def __init__(self, pasta="bullseye_cutscene_frames", fps=FPS_CUTSCENE):
         self.pasta = PASTA_RAIZ / pasta
+        if not self.pasta.is_dir():
+            self.pasta = PASTA_RAIZ.parent / pasta
         self.fps = fps
         self.tempo_frame = 1.0 / fps
         if self.pasta.is_dir():

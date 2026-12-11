@@ -154,12 +154,12 @@ TAM_ICONE_HUD = 16 # tamanho do ícone da sucata no HUD (separado do tamanho do 
 # Item de cura
 COR_CURA = (90, 230, 140)  # cor verde do item de cura
 VALOR_CURA = 25            # quanto de vida o item recupera (provisório)
-MSG_CURA = "Recuperou vida" # mensagem que aparece ao coletar o item de cura
+MSG_CURA = "Cura guardada" # mensagem que aparece ao coletar o item de cura
 
 # Armadura (protege a vida: um golpe quebra a armadura e a vida não perde nada)
 COR_ARMADURA = (60, 140, 255)   # azul, igual à barra de armadura do HUD
 ARMADURA_DURABILIDADE = 1       # quantos golpes a armadura aguenta (provisório)
-MSG_ARMADURA = "Armadura equipada"
+MSG_ARMADURA = "Armadura guardada"
 MSG_ARMADURA_QUEBROU = "Armadura quebrou"
 
 # item da armadura no chão (é uma peça, então é maior que os outros colecionáveis)
@@ -179,6 +179,32 @@ DICA_GANCHO = "Segure E perto de uma argola. A/D balança, solte E para se lanç
 MSG_GARRAS = "Garras obtidas!"
 DICA_GARRAS = "Segure a direção contra paredes marcadas. W sobe, S desce."
 TEMPO_AVISO_HABILIDADE = 4.5  # segundos que a instrução fica na tela
+
+# Drop da sucata: quando um inimigo morre por dano, solta entre (min, max) sucatas
+DROP_SUCATA = {
+    "Kamikaze": (1, 1),
+    "Atirador": (2, 2),
+    "Patrulheiro": (2, 3),
+    "Bombardeiro": (2, 3),
+    "Cacador": (3, 4),
+}
+DROP_PULO = -140     # impulso pra cima quando a sucata sai do inimigo ao morrer
+DROP_ESPALHA = 60    # espalha aleatoriamente as sucatas (px/s)
+
+# Mercador (NPC que troca sucata por itens)
+CUSTO_CURA = 3
+CUSTO_ARMADURA = 6
+COR_MERCADOR = (200, 160, 90)
+LARGURA_NPC = 20
+ALTURA_NPC = 34
+ALCANCE_INTERACAO = 48
+
+# Inventário
+MAX_ITEM_INVENTARIO = 9
+LARGURA_SLOT = 44
+ALTURA_SLOT = 54
+TAM_IMG_INVENTARIO = 32
+COR_SLOT_INVENTARIO = (28, 34, 48)
 
 # texto flutuante (aparece ao coletar um item)
 TEMPO_TEXTO = 2 # quanto tempo o texto fica na tela
@@ -250,3 +276,12 @@ ACRESCIMO_FONTE_CRITICO = 6   # quanto a fonte do crítico é maior que a do HUD
 
 CHANCE_CRITICO = 0.15         # 15% de chance
 MULT_CRITICO = 2              # dano dobrado no crítico
+
+# Dicas de atalhos (canto inferior direito, acima do nome da sala). H esconde/mostra.
+ATALHOS_HUD = [
+    ("I", "Abrir inventário"),
+    ("TAB", "Mapa"),
+    ("ESC", "Pausa"),
+    ("H", "Ocultar dicas"),
+]
+COR_TECLA_ATALHO = (255, 210, 80)  # cor da tecla (amarelo)
