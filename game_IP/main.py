@@ -8,10 +8,17 @@ customizado/feito nas outras será organizado e executado.
 from minimapa import Minimapa
 from settings import (COR_TEXTO_DANO, TEMPO_TEXTO_DANO, VEL_TEXTO_DANO,
                       COR_TEXTO_CRITICO, TEMPO_TEXTO_CRITICO, VEL_TEXTO_CRITICO)
-from inimigos import eventos_dano
+from inimigos import eventos_dano, Chefao
 from hud import HUD, TextoFlutuante, AvisoHabilidade
-from colecionaveis import Sucata, Cura, Armadura, criar_gancho, criar_garras
+from colecionaveis import Sucata, SucataSolta, Cura, Armadura, criar_gancho, criar_garras
+from npcs import Mercador
+from loja import Loja
+from inventario import Inventario
 from menu import MenuPrincipal
+from tela_slots import TelaSlots
+import save
+from cutscene import Cutscene
+from morte import AnimacaoMorte, TelaMorte, pode_reiniciar
 from mapa import Mapa, OPOSTO
 from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerdaCima,
                     SalaEsquerdaBaixo, SalaDireitaCima, SalaDireitaBaixo, Galeria, Terracos,
@@ -19,7 +26,9 @@ from levels import (AreaInicial, Level1, SalaEsquerda, SalaDireita, SalaEsquerda
                     salas_subsolo, CorredorGancho, Recanto, Poco, Arena)
 from player import Player
 from settings import (LARGURA, ALTURA, FPS, COR_FUNDO, MODO_DEV, COR_VOO,
-                      ARMADURA_DURABILIDADE, COR_ARMADURA, MSG_ARMADURA_QUEBROU, HITSTOP_ESCALA)
+                      ARMADURA_DURABILIDADE, COR_ARMADURA, MSG_ARMADURA_QUEBROU,
+                      HITSTOP_ESCALA, GRAVIDADE, VEL_MAX_QUEDA,
+                      DROP_SUCATA, TAM_COLETAVEL, ALTURA_NPC, ALTURA_CHAO)
 import random
 import pygame as pg
 import os
@@ -52,6 +61,53 @@ canvas = pg.Surface((LARGURA, ALTURA))
 # superfícies reaproveitadas na ampliação (uma por tamanho)
 _quadros_escala = {}
 
+PASTA_JOGO = os.path.dirname(os.path.abspath(__file__))
+
+
+def caminho_som(nome):
+    return os.path.join(PASTA_JOGO, "assets", "sons", nome)
+
+
+def _carregar_som(nome):
+    try:
+        caminho = caminho_som(nome)
+        if os.path.isfile(caminho):
+            return pg.mixer.Sound(caminho)
+    except pg.error:
+        pass
+    return None
+
+
+try:
+    pg.mixer.init()
+    _audio_ok = True
+except pg.error:
+    _audio_ok = False
+
+som_navegar = _carregar_som("navegar.mp3") if _audio_ok else None
+som_selecionar = _carregar_som("selecionar.mp3") if _audio_ok else None
+som_tiro = _carregar_som("tiro.mp3") if _audio_ok else None
+som_lamina = _carregar_som("lamina.mp3") if _audio_ok else None
+musica_atual = None
+
+
+def tocar_som(som):
+    if som is not None:
+        som.play()
+
+
+def tocar_musica(caminho, volume=0.5):
+    global musica_atual
+    if not _audio_ok or musica_atual == caminho or not os.path.isfile(caminho):
+        return
+    try:
+        pg.mixer.music.load(caminho)
+        pg.mixer.music.set_volume(volume)
+        pg.mixer.music.play(-1)
+        musica_atual = caminho
+    except pg.error:
+        pass
+
 
 # amplia o canvas lógico para ocupar o máximo da janela sem distorcer (16:9).
 # primeiro amplia por um número inteiro (pixels nítidos) e só o resto é
@@ -81,32 +137,44 @@ pausado = False  # utilizado para freezar o jogo quando for minizado, pra n fica
 
 # todas as salas do mapa, criadas uma vez só (assim cada sala guarda o seu estado,
 # ex: inimigos derrotados continuam derrotados ao voltar).
-salas = {
-    "antecamara": AreaInicial(),
-    "inicial": Level1(),
-    "torre_central": TorreCentral(),
-    "esquerda": SalaEsquerda(),
-    "direita": SalaDireita(),
-    "esquerda_cima": SalaEsquerdaCima(),
-    "posto": Posto(),
-    "mirante": Mirante(),
-    "passarela": Passarela(),
-    "relicario": Relicario(),
-    # ramo esquerdo: esquerda_cima -> corredor oeste -> recanto
-    "corredor_oeste": CorredorGancho({"direita": "esquerda_cima", "esquerda": "recanto"}),
-    "recanto": Recanto(),
-    "esquerda_baixo": SalaEsquerdaBaixo(),
-    "mercador": SalaMercador(),
-    "direita_cima": SalaDireitaCima(),
-    # ramo superior direito: direita_cima -> corredor leste -> poço -> arena
-    "corredor_leste": CorredorGancho({"esquerda": "direita_cima", "direita": "poco"}),
-    "poco": Poco(),
-    "arena": Arena(),
-    "direita_baixo": SalaDireitaBaixo(),
-    "galeria": Galeria(),
-    "terracos": Terracos(),
-    **salas_subsolo(),
-}
+def criar_salas():
+    return {
+        "antecamara": AreaInicial(),
+        "inicial": Level1(),
+        "torre_central": TorreCentral(),
+        "esquerda": SalaEsquerda(),
+        "direita": SalaDireita(),
+        "esquerda_cima": SalaEsquerdaCima(),
+        "posto": Posto(),
+        "mirante": Mirante(),
+        "passarela": Passarela(),
+        "relicario": Relicario(),
+        # ramo esquerdo: esquerda_cima -> corredor oeste -> recanto
+        "corredor_oeste": CorredorGancho({"direita": "esquerda_cima", "esquerda": "recanto"}),
+        "recanto": Recanto(),
+        "esquerda_baixo": SalaEsquerdaBaixo(),
+        "mercador": SalaMercador(),
+        "direita_cima": SalaDireitaCima(),
+        # ramo superior direito: direita_cima -> corredor leste -> poço -> arena
+        "corredor_leste": CorredorGancho({"esquerda": "direita_cima", "direita": "poco"}),
+        "poco": Poco(),
+        "arena": Arena(),
+        "direita_baixo": SalaDireitaBaixo(),
+        "galeria": Galeria(),
+        "terracos": Terracos(),
+        **salas_subsolo(),
+    }
+
+
+salas = criar_salas()
+
+
+# recria os inimigos de todas as salas (os mortos voltam e os vivos voltam ao lugar inicial)
+def reiniciar_inimigos():
+    novas = criar_salas()
+    for nome, sala in salas.items():
+        sala.inimigos = novas[nome].inimigos
+        sala.projeteis_inimigos.clear()
 
 NOMES_SALAS = {
     "antecamara": "Antecâmara",
@@ -136,17 +204,31 @@ NOMES_SALAS = {
     "santuario": "Santuário",
 }
 
-sala_atual = sala_spawn = "antecamara"
+TESTE_CHEFE = False   # TESTE DO CHEFE - TRUE PARA TESTAR
+
+sala_atual = sala_spawn = "arena" if TESTE_CHEFE else "antecamara"
 levels = salas[sala_atual]  # sala onde o player está agora
 mapa = Mapa(salas, sala_atual)
 superficies = {
     nome: pg.Surface((sala.largura, sala.altura)).convert()
     for nome, sala in salas.items()
 }
-player = Player(56, 215)
+player = (Player(120, 470, som_tiro=som_tiro, som_lamina=som_lamina)
+          if TESTE_CHEFE else Player(56, 215, som_tiro=som_tiro, som_lamina=som_lamina))
+if TESTE_CHEFE:
+    player.vida_maxima = player.vida = 999   # não morrer enquanto testa
+_ref_morte = player.anims["idle" if "idle" in player.anims else "run"].frames[0]
+anim_morte = AnimacaoMorte(_ref_morte)
+tela_morte = TelaMorte()
+tempo_morte = 0  # há quanto tempo o player está morto (s); zera ao reiniciar
 menu = MenuPrincipal(
     "Vetor Zero", ["Jogar", "Sair"], logo="logo_vetor_zero.png")  # cria o menu
-menu_pausa = MenuPrincipal("PAUSA", ["Continuar Jogando", "Sair"])  # sem logo
+menu_pausa = MenuPrincipal(
+    "PAUSA", ["Continuar Jogando", "Voltar ao menu principal", "Sair"],
+    y_inicial=150, espaco=40, tamanho_opcao=40)  # sem logo
+tela_slots = TelaSlots(menu, NOMES_SALAS)
+slot_atual = None  # qual save (1, 2 ou 3) está em uso
+cutscene_inicial = Cutscene("bullseye_cutscene_frames")
 estado = "menu"  # começa no menu
 
 # itens de teste na tela inicial (antecâmara), tudo no chão perto de onde o player nasce.
@@ -187,6 +269,7 @@ aviso_habilidade = None  # caixa com a instrução depois de pegar um item
 # Contador de sucata que o jogador já pegou. Começa em 0.
 # (Por enquanto coloquei aqui no main.py pra não mexer no player.py no momento.)
 sucata_total = 0
+tempo_jogado = 0.0  # segundos jogados no save atual
 lista_textos = []
 textos_dano = []
 
@@ -194,6 +277,14 @@ hud = HUD()  # cria o objeto HUD (a fonte é criada aqui dentro, uma vez só)
 # minimapa montado a partir das salas (posições, plataformas e saídas reais)
 minimapa = Minimapa(mapa)
 tempo_hitstop = 0  # tempo restante da travada curta ao acertar golpe corpo a corpo
+
+# cria o objeto da loja e do inventário
+inventario = Inventario(hud.fonte)
+loja = Loja(hud.fonte, inventario)
+
+# define os NPCs de cada sala (a loja das mercadoras fica apoiada no chão à direita da sala)
+npcs_por_sala = {nome: [] for nome in salas}
+npcs_por_sala["mercador"] = [Mercador(92, ALTURA - ALTURA_CHAO - ALTURA_NPC, hud.fonte)]
 
 
 # cria o texto flutuante em cima do item que foi pego.
@@ -212,6 +303,33 @@ def criar_texto_flutuante(lista, item, fonte, largura_sala):
                 bater_texto = True  # confere de novo, pode ter batido em outro
 
     lista.append(novo_texto)
+
+
+# solta as sucatas de um inimigo ao morrer (sorteia entre min e max em DROP_SUCATA)
+def soltar_sucata(inimigo):
+    minimo, maximo = DROP_SUCATA.get(type(inimigo).__name__, (1, 1))
+    for _ in range(random.randint(minimo, maximo)):
+        sucatas_por_sala[sala_atual].append(SucataSolta(
+            inimigo.rect.centerx - TAM_COLETAVEL // 2,
+            inimigo.rect.centery - TAM_COLETAVEL // 2))
+
+
+def salvar_jogo():
+    if slot_atual is None:  # nenhum save escolhido, não há onde gravar
+        return
+    dados = {
+        "sala": sala_spawn,
+        "spawn_x": int(player.spawn.x),
+        "spawn_y": int(player.spawn.y),
+        "sucata": sucata_total,
+        "vida": player.vida,
+        "armadura": player.armadura,
+        "tem_gancho": player.tem_gancho,
+        "tem_garras": player.tem_garras,
+        "tempo": tempo_jogado,
+        "inventario": dict(inventario.quantidade),
+    }
+    save.salvar(slot_atual, dados)
 
 
 # sequencia lógica da run do jogo: eventos -> atualização das lógicas -> desenhamento -> disposição do que foi desenhado.
@@ -244,19 +362,125 @@ while True:
             janela = abrir_janela(tela_cheia)
 
         if estado == "menu":
+            indice_antes = menu.indice
             acao = menu.processar_evento(evento)
+            if menu.indice != indice_antes:
+                tocar_som(som_navegar)
+            if acao is not None:
+                tocar_som(som_selecionar)
             if acao == "Jogar":
-                estado = "jogando"
+                tela_slots.atualizar()
+                tela_slots.indice = 0
+                estado = "slots"
             elif acao == "Sair":
                 pg.quit()
                 sys.exit()
+
+        elif estado == "slots":
+            indice_antes = tela_slots.indice
+            resultado = tela_slots.processar_evento(evento)
+            if tela_slots.indice != indice_antes:
+                tocar_som(som_navegar)
+            if resultado is not None:
+                tocar_som(som_selecionar)
+            if resultado == "voltar":
+                estado = "menu"
+            elif resultado is not None:
+                slot_atual = resultado
+                dados = save.carregar(slot_atual)
+                if dados is not None and not TESTE_CHEFE:
+                    # slot com save: restaura o progresso e vai direto para o jogo
+                    nome_sala = dados.get("sala", "antecamara")
+                    if nome_sala not in salas:
+                        nome_sala = "antecamara"
+                    sala_spawn = sala_atual = nome_sala
+                    levels = salas[sala_atual]
+                    player.spawn.x = dados.get("spawn_x", player.spawn.x)
+                    player.spawn.y = dados.get("spawn_y", player.spawn.y)
+                    player.reviver()
+                    sucata_total = dados.get("sucata", 0)
+                    tempo_jogado = dados.get("tempo", 0.0)
+                    player.vida = dados.get("vida", player.vida_maxima)
+                    player.armadura = dados.get("armadura", 0)
+                    player.tem_gancho = dados.get("tem_gancho", False)
+                    player.tem_garras = dados.get("tem_garras", False)
+                    inv_salvo = dados.get("inventario")
+                    if isinstance(inv_salvo, dict):
+                        for chave in inventario.quantidade:
+                            inventario.quantidade[chave] = int(inv_salvo.get(chave, 0))
+                    tempo_morte = 0
+                    estado = "jogando"
+                else:
+                    # slot vazio (ou modo TESTE_CHEFE): inicia novo jogo com a cutscene inicial
+                    sala_atual = sala_spawn = "arena" if TESTE_CHEFE else "antecamara"
+                    levels = salas[sala_atual]
+                    player.spawn.update(120, 470) if TESTE_CHEFE else player.spawn.update(56, 215)
+                    player.tem_gancho = False
+                    player.tem_garras = False
+                    player.reviver()
+                    if TESTE_CHEFE:
+                        player.vida_maxima = player.vida = 999
+                    sucata_total = 0
+                    tempo_jogado = 0.0
+                    for chave in inventario.quantidade:
+                        inventario.quantidade[chave] = 0
+                    reiniciar_inimigos()
+                    tempo_morte = 0
+                    if cutscene_inicial.tem_frames:
+                        cutscene_inicial.reset()
+                        estado = "cutscene"
+                    else:
+                        estado = "jogando"
+
+        elif estado == "loja":
+            acao = loja.processar_evento(evento)
+            if acao == "fechar":
+                estado = "jogando"
+            elif acao == "comprar":
+                sucata_total -= loja.comprar(player, sucata_total)
+
+        elif estado == "inventario":
+            acao = inventario.processar_evento(evento)
+            if acao == "fechar":
+                estado = "jogando"
+            elif acao == "usar":
+                inventario.usar(player)
+        elif estado == "cutscene":
+            if cutscene_inicial.processar_evento(evento):
+                estado = "jogando"
         elif estado == "jogando":
             if evento.type == pg.KEYDOWN and evento.key == pg.K_ESCAPE:
                 estado = "pausa"
                 menu_pausa.indice = 0
+            # evento que, ao clicar em F perto do mercador, abre a loja
+            if evento.type == pg.KEYDOWN and evento.key == pg.K_f and player.vivo:
+                for npc in npcs_por_sala[sala_atual]:
+                    if npc.perto:
+                        estado = "loja"
+                        loja.abrir()
+            # evento que, ao clicar em I, abre o inventário
+            if evento.type == pg.KEYDOWN and evento.key == pg.K_i and player.vivo:
+                estado = "inventario"
+                inventario.abrir()
+            # evento que, ao clicar em H, esconde ou mostra as dicas de atalhos
+            if evento.type == pg.KEYDOWN and evento.key == pg.K_h:
+                hud.alternar_atalhos()
             if evento.type == pg.MOUSEBUTTONDOWN and evento.button == 3:
                 # garante clique direito rápido/toque de 2 dedos no touchpad
                 player.lamina_clique_evento = True
+            # morto: ENTER (depois da mensagem aparecer) volta para o início e reinicia inimigos
+            if (evento.type == pg.KEYDOWN and evento.key in (pg.K_RETURN, pg.K_KP_ENTER)
+                    and not player.vivo and pode_reiniciar(tempo_morte)):
+                lista_textos.clear()
+                textos_dano.clear()
+                eventos_dano.clear()
+                sala_atual = sala_spawn = "arena" if TESTE_CHEFE else "antecamara"
+                levels = salas[sala_atual]
+                player.spawn.update(120, 470) if TESTE_CHEFE else player.spawn.update(56, 215)
+                player.reviver()  # vida cheia, perde a armadura e volta ao spawn
+                reiniciar_inimigos()
+                anim_morte.reiniciar()
+                tempo_morte = 0
             # voo de desenvolvimento: só existe quando o jogo foi iniciado com --dev
             if (MODO_DEV and evento.type == pg.KEYDOWN
                     and evento.key in (pg.K_0, pg.K_KP0)):
@@ -266,20 +490,47 @@ while True:
             # CORRIGIDO: era "evento == pg.K_ESCAPE", o certo é "evento.key"
             if evento.type == pg.KEYDOWN and evento.key == pg.K_ESCAPE:
                 estado = "jogando"
+            indice_antes = menu_pausa.indice
             acao = menu_pausa.processar_evento(evento)
+            if menu_pausa.indice != indice_antes:
+                tocar_som(som_navegar)
+            if acao is not None:
+                tocar_som(som_selecionar)
             if acao == "Continuar Jogando":
                 estado = "jogando"
+            elif acao == "Voltar ao menu principal":
+                salvar_jogo()
+                slot_atual = None
+                estado = "menu"
+                menu.indice = 0
             elif acao == "Sair":
+                salvar_jogo()
                 pg.quit()
                 sys.exit()
 
+    # --- TRILHA SONORA: escolhe a música pelo estado atual ---
+    if estado in ("menu", "slots", "pausa", "cutscene"):
+        tocar_musica(caminho_som("menu.mp3"))
+    elif estado in ("jogando", "loja", "inventario"):
+        if sala_atual == "arena":
+            tocar_musica(caminho_som("arena.mp3"))
+        else:
+            tocar_musica(caminho_som("mapa.mp3"))
+
     # so atualiza os eventos do jogo enquanto o jogador estiver jogando de fato.
     dt_jogo = dt
-    if not pausado and estado == "jogando":
+    if not pausado and estado == "cutscene":
+        cutscene_inicial.update(dt)
+        if cutscene_inicial.terminou:
+            estado = "jogando"
+    elif not pausado and estado == "jogando":
+        tempo_jogado += dt
         if tempo_hitstop > 0:
             dt_jogo = dt * HITSTOP_ESCALA  # cena quase congelada durante o hit stop
             tempo_hitstop = max(0, tempo_hitstop - dt)
 
+        if hasattr(levels, "atualizar_arena") and levels.atualizar_arena(player):
+            mapa.atualizar_colisoes(sala_atual)
         limite_esq, limite_dir = levels.limites_x()
         solidos, plataformas = mapa.colisoes(sala_atual)
         player.update(dt_jogo, solidos, plataformas, limite_esq, limite_dir,
@@ -290,6 +541,23 @@ while True:
             tempo_hitstop = max(tempo_hitstop, player.pedido_hitstop)
             player.pedido_hitstop = 0
             dt_jogo = dt * HITSTOP_ESCALA  # já aplica a travada no frame do impacto
+
+        if MODO_DEV and pg.key.get_pressed()[pg.K_k]:
+            player.receber_dano(999)
+
+        if not player.vivo:
+            if tempo_morte == 0:  # primeiro frame morto: solta tudo e começa a queda
+                anim_morte.reiniciar()
+                player.soltar_gancho()
+                player.agarrado = 0
+                player.dashando = False
+                player.impulso = False
+            tempo_morte += dt
+            anim_morte.update(dt)
+            player.vel.x = anim_morte.velocidade_cambaleio(tempo_morte, player.direcao)
+            player.vel.y = min(player.vel.y + GRAVIDADE * dt, VEL_MAX_QUEDA)
+            player._mover(dt, solidos, plataformas, 0, levels.largura)
+            player._atualizar_apoio(solidos, plataformas)
 
         # faixa de dano da barra de vida
         hud.update(dt, player.vida)
@@ -303,6 +571,8 @@ while True:
 
         # --- TRANSIÇÃO ENTRE SALAS ---
         lado = levels.saida_cruzada(player.rect)
+        if not player.vivo and lado in ("esquerda", "direita"):
+            lado = None  # morto não atravessa portas (mudaria o ponto de spawn)
         if lado is not None:
             anterior = sala_atual
             sala_atual = levels.saidas[lado]
@@ -319,6 +589,7 @@ while True:
                 player.spawn.update(levels.posicao_entrada(
                     OPOSTO[lado], player.rect.width, player.rect.height))
                 player.respawn()
+            salvar_jogo()
 
     # --- ATUALIZAÇÃO (só roda enquanto está jogando) ---
     if estado == "jogando":
@@ -329,13 +600,16 @@ while True:
             if not inimigo.vivo:
                 # remove inimigo morto da lista de inimigos
                 levels.inimigos.remove(inimigo)
+                # só solta sucata se morreu por dano (o kamikaze que explode sozinho não solta)
+                if inimigo.vida <= 0:
+                    soltar_sucata(inimigo)
         for proj in levels.projeteis_inimigos:
             proj.update(dt_jogo, levels.solidos, player,
                         levels.largura, levels.altura)
         levels.projeteis_inimigos[:] = [
             p for p in levels.projeteis_inimigos if p.ativo]
 
-        if player.respawn_pendente or player.rect.top > levels.altura + 200:
+        if player.vivo and (player.respawn_pendente or player.rect.top > levels.altura + 200):
             if sala_atual != sala_spawn:
                 lista_textos.clear()
                 textos_dano.clear()
@@ -344,6 +618,10 @@ while True:
             levels = salas[sala_atual]
             player.respawn()
         lista_sucatas = sucatas_por_sala[sala_atual]
+
+        # as sucatas soltas pelos inimigos caem até o chão
+        for sucata in lista_sucatas:
+            sucata.update(dt_jogo, levels.solidos, levels.plataformas, levels.altura)
 
         # --- COLETA DE SUCATA ---
         # Passa por cada sucata da lista, uma de cada vez.
@@ -367,13 +645,11 @@ while True:
         lista_curas = curas_por_sala[sala_atual]
         # --- COLETA DE CURA ---
         for cura in lista_curas:
-            # só pega o item de cura quando encostar, quando o player tá vivo e com a vida incompleta.
-            # se a vida tá cheia o item fica lá esperando
+            # o item de cura vai para o inventário (se estiver cheio, fica esperando)
             if (player.rect.colliderect(cura.rect) and player.vivo
-                    and player.vida < player.vida_maxima):
+                    and inventario.tem_espaco("cura")):
                 cura.coletar()
-                # o curar() do player já não passa da vida máxima
-                player.curar(cura.valor)
+                inventario.adicionar("cura")
                 criar_texto_flutuante(
                     lista_textos, cura, hud.fonte, levels.largura)
 
@@ -388,12 +664,11 @@ while True:
         lista_armaduras = armaduras_por_sala[sala_atual]
         # --- COLETA DE ARMADURA ---
         for armadura in lista_armaduras:
-            # só pega quando encostar, com o player vivo e sem a durabilidade cheia.
-            # se já tá com armadura o item fica lá esperando
+            # a armadura vai para o inventário (se estiver cheio, fica esperando)
             if (player.rect.colliderect(armadura.rect) and player.vivo
-                    and player.armadura < armadura.valor):
+                    and inventario.tem_espaco("armadura")):
                 armadura.coletar()
-                player.equipar_armadura(armadura.valor)
+                inventario.adicionar("armadura")
                 criar_texto_flutuante(
                     lista_textos, armadura, hud.fonte, levels.largura)
 
@@ -404,6 +679,10 @@ while True:
                 nova_lista_armaduras.append(armadura)
         lista_armaduras = nova_lista_armaduras
         armaduras_por_sala[sala_atual] = lista_armaduras
+
+        # --- NPCs: só marca se o player está perto o bastante pra falar ---
+        for npc in npcs_por_sala[sala_atual]:
+            npc.update(player)
 
         # --- COLETA DOS ITENS DE HABILIDADE (gancho e garras) ---
         for item in itens_por_sala[sala_atual]:
@@ -459,11 +738,19 @@ while True:
         camera = mapa.camera(sala_atual, player.rect)
 
     # --- DESENHO ---
+    if estado == "cutscene":
+        # desenha direto na janela para manter a nitidez 960x540 dos diálogos
+        cutscene_inicial.draw(janela)
+        pg.display.flip()
+        continue
+
     canvas.fill(COR_FUNDO)  # desenha essa cor base para toda a tela
 
     if estado == "menu":
         menu.draw(canvas)
-    elif estado == "jogando":
+    elif estado == "slots":
+        tela_slots.draw(canvas)
+    elif estado in ("jogando", "loja", "inventario"):
         visiveis = [sala_atual, *
                     (nome for _, nome in mapa.vizinhas_verticais(sala_atual))]
         for nome in visiveis:
@@ -478,13 +765,18 @@ while True:
                     cura.draw(mundo)
                 for armadura in armaduras_por_sala[nome]:
                     armadura.draw(mundo)
+                for npc in npcs_por_sala[nome]:
+                    npc.draw(mundo)
                 for item in itens_por_sala[nome]:
                     item.draw(mundo)
                 canvas.blit(
                     mundo, (limites.x - camera.x, limites.y - camera.y))
         ox, oy = mapa.origens[sala_atual]
         deslocamento = (ox - camera.x, oy - camera.y)
-        player.draw(canvas, deslocamento)
+        if player.vivo or not anim_morte.disponivel:
+            player.draw(canvas, deslocamento)
+        else:
+            anim_morte.draw(canvas, player.rect.move(deslocamento), player.direcao)
         for texto in lista_textos:
             texto.draw(canvas, deslocamento)
         for texto in textos_dano:
@@ -495,15 +787,28 @@ while True:
         nome_sala = NOMES_SALAS.get(
             sala_atual, sala_atual.replace("_", " ").title())
         hud.desenhar_nome_sala(canvas, nome_sala)
+        # barra de vida grande do chefe (fixa na tela, por cima do mundo)
+        for inimigo in levels.inimigos:
+            if isinstance(inimigo, Chefao):
+                inimigo.draw_barra_chefe(canvas)
         # minimapa no canto superior direito; segurando Tab ele expande.
         # só muda o desenho: o jogo continua rodando e respondendo aos controles.
         mapa_expandido = pg.key.get_pressed()[pg.K_TAB]
         minimapa.draw(canvas, sala_atual, player.rect, mapa_expandido)
+        # dicas de atalhos no canto inferior direito
+        if aviso_habilidade is None:
+            hud.desenhar_atalhos(canvas)
         if player.voando:
             aviso = hud.fonte.render("VOO (0)", False, COR_VOO)
             canvas.blit(aviso, (6, ALTURA - 6 - aviso.get_height()))
         if aviso_habilidade is not None:
             aviso_habilidade.draw(canvas)
+        if estado == "loja":
+            loja.draw(canvas, sucata_total)
+        if estado == "inventario":
+            inventario.draw(canvas)
+        if not player.vivo:  # por cima de tudo: véu escuro + "VOCÊ MORREU"
+            tela_morte.draw(canvas, tempo_morte)
     elif estado == "pausa":
         menu_pausa.draw(canvas)
     apresentar(janela, canvas)

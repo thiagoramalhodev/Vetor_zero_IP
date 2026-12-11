@@ -1,8 +1,8 @@
 import math
 from pathlib import Path
 import pygame as pg
-
-from settings import (TAM_COLETAVEL, COR_SUCATA, VALOR_SUCATA, MSG_SUCATA, COR_CURA, VALOR_CURA, MSG_CURA, TAM_ITEM_HABILIDADE, COR_GANCHO, COR_GARRAS, MSG_GANCHO, DICA_GANCHO,MSG_GARRAS, DICA_GARRAS, COR_ARMADURA, ARMADURA_DURABILIDADE, MSG_ARMADURA, LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA)
+import random
+from settings import (TAM_COLETAVEL, COR_SUCATA, VALOR_SUCATA, MSG_SUCATA, COR_CURA, VALOR_CURA, MSG_CURA, TAM_ITEM_HABILIDADE, COR_GANCHO, COR_GARRAS, MSG_GANCHO, DICA_GANCHO,MSG_GARRAS, DICA_GARRAS, COR_ARMADURA, ARMADURA_DURABILIDADE, MSG_ARMADURA, LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA, GRAVIDADE, VEL_MAX_QUEDA, DROP_PULO, DROP_ESPALHA)
 
 # pasta onde ficam as imagens dos itens: assets/colecionaveis/
 PASTA_COLETAVEIS = Path(__file__).parent / "assets" / "colecionaveis"
@@ -10,8 +10,8 @@ PASTA_COLETAVEIS = Path(__file__).parent / "assets" / "colecionaveis"
 # guarda as imagens já carregadas, pra não abrir o arquivo toda vez que cria um item
 _imagens = {}
 
-# carrega a imagem e redimensiona pro tamanho do item. se o arquivo não existir,
-# devolve None e o item continua aparecendo como quadradinho colorido
+# carrega a imagem e redimensiona para o tamanho do item. se o arquivo não existir,
+# ela devolve None e o item continua aparecendo como um quadrado colorido
 def carregar_imagem(arquivo, largura, altura):
     chave = (arquivo, largura, altura)
     if chave not in _imagens:
@@ -60,13 +60,16 @@ class Sucata(Colecionavel):
         super().__init__(x, y, COR_SUCATA, f"+{VALOR_SUCATA} {MSG_SUCATA}", arquivo="sucata.png")  # chama o __init__ da classe base
         self.valor = VALOR_SUCATA
 
+    # método em que só afeta a sucata que dropa ao eliminar os inimigos, fazendo ela mexer, a sucata parada no mapa não faz nada no update.
+    def update(self, dt, solidos, plataformas, altura_sala):
+        pass
 
 # Cura também herda de Colecionavel, igual a Sucata.
 # o que muda é só a cor, a mensagem e o valor (quanto de vida recupera)
 class Cura(Colecionavel):
 
     def __init__(self, x, y):
-        super().__init__(x, y, COR_CURA, f"+{VALOR_CURA} {MSG_CURA}", arquivo="item-cura.png")
+        super().__init__(x, y, COR_CURA, f"+1 {MSG_CURA}", arquivo="item-cura.png")
         self.valor = VALOR_CURA
 
 # Armadura também herda de Colecionavel, igual a Sucata e Cura.
@@ -75,7 +78,7 @@ class Cura(Colecionavel):
 class Armadura(Colecionavel):
 
     def __init__(self, x, y):
-        super().__init__(x, y, COR_ARMADURA, MSG_ARMADURA, LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA, arquivo="armadura.png")
+        super().__init__(x, y, COR_ARMADURA, f"+1 {MSG_ARMADURA}", LARGURA_ITEM_ARMADURA, ALTURA_ITEM_ARMADURA, arquivo="armadura.png")
         self.valor = ARMADURA_DURABILIDADE
 
 # Item de habilidade: libera uma mecânica nova para o resto da partida.
@@ -111,3 +114,54 @@ def criar_gancho(x, y):
 
 def criar_garras(x, y):
     return ItemHabilidade(x, y, "garras", COR_GARRAS, MSG_GARRAS, DICA_GARRAS)
+
+# Classe da Sucata que sai de um inimigo ao ser morto: ela pula, cai e fica parada no chão.
+# o resto da lógica é igual à Sucata (mesma imagem, mesmo valor)
+class SucataSolta(Sucata):
+
+    def __init__(self, x, y):
+        super().__init__(x, y)
+        self.pos = pg.Vector2(x, y)  # define a posição dela com decimal, para o movimento ficar mais suave
+        self.vel = pg.Vector2(random.uniform(-DROP_ESPALHA, DROP_ESPALHA), DROP_PULO)
+        self.parada = False
+
+    def update(self, dt, solidos, plataformas, altura_sala):
+        if self.parada:
+            return
+        self.vel.y = min(self.vel.y + GRAVIDADE * dt, VEL_MAX_QUEDA)
+
+        # movimento na coordenada x, parando nas paredes
+        self.pos.x += self.vel.x * dt
+        self.rect.x = round(self.pos.x)
+        for s in solidos:
+            if self.rect.colliderect(s):
+                if self.vel.x > 0:
+                    self.rect.right = s.left
+                else:
+                    self.rect.left = s.right
+                self.pos.x = self.rect.x
+                self.vel.x = 0
+
+        # movimento na coordenada y: chão para a sucata, teto faz ela cair
+        fundo_antes = self.rect.bottom
+        self.pos.y += self.vel.y * dt
+        self.rect.y = round(self.pos.y)
+        for s in solidos:
+            if self.rect.colliderect(s):
+                if self.vel.y > 0:
+                    self.rect.bottom = s.top
+                    self.parada = True
+                else:
+                    self.rect.top = s.bottom
+                self.vel.y = 0
+                self.pos.y = self.rect.y
+        # as plataformas só seguram quando ela está caindo por cima (igual o player)
+        for p in plataformas:
+            if self.vel.y > 0 and fundo_antes <= p.top and self.rect.colliderect(p):
+                self.rect.bottom = p.top
+                self.vel.y = 0
+                self.pos.y = self.rect.y
+                self.parada = True
+
+        if self.rect.top > altura_sala + 200:
+            self.coletado = True  # define que, se cair num buraco ela some

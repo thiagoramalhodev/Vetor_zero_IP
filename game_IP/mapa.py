@@ -126,6 +126,12 @@ class Mapa:
     def colisoes(self, nome):
         return self._colisoes[nome]
 
+    def atualizar_colisoes(self, nome):
+        """Recalcula as colisões cacheadas da sala (ex.: quando o buraco da arena fecha/abre)."""
+        self._colisoes[nome] = self._montar_colisoes(nome)
+        for _, destino in self.vizinhas_verticais(nome):
+            self._colisoes[destino] = self._montar_colisoes(destino)
+
     # paredes escaláveis da sala e das vizinhas de cima/baixo (no sistema da sala),
     # para a escalada continuar ao cruzar a divisa (ex: topo do poço -> arena).
     def _montar_agarres(self, nome):
