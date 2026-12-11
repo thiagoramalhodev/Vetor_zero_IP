@@ -315,7 +315,7 @@ Com esse exemplo dá para perceber um padrão: as classes guardam o seu próprio
 - Tuplas: Usadas principalmente quando passamos uma sequencia de indices ou constantes que não devem ser alteradas, tuplas garantem mais isso do que listas e são mais leves também
 - Funções: Organizam o código como nunca antes visto, da pra segmentar em blocos todos códigos dos arquivos que fazem parte do jogo deixando assim mais organizado, bem estruturado e limpo os códigos. 
 - Dicionários: Podem servir para listar itens por meio de simbolos ou valores, facilitam na construção do código de modo geral.
-- POO (Programação Orientada à Objetos) : Os principais conceitos aplicados foram
+- POO (Programação Orientada à Objetos) : Os principais conceitos aplicados foram:
 
 Classes e objetos: criamos classes como Player, Sala, Mapa, Inimigo e Colecionavel para representar os elementos do jogo e seus comportamentos.
 
