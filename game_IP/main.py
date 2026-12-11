@@ -305,16 +305,6 @@ def soltar_sucata(inimigo):
             inimigo.rect.centerx - TAM_COLETAVEL // 2,
             inimigo.rect.centery - TAM_COLETAVEL // 2))
 
-
-# solta as sucatas de um inimigo ao morrer (sorteia entre min e max em DROP_SUCATA)
-def soltar_sucata(inimigo):
-    minimo, maximo = DROP_SUCATA.get(type(inimigo).__name__, (1, 1))
-    for _ in range(random.randint(minimo, maximo)):
-        sucatas_por_sala[sala_atual].append(SucataSolta(
-            inimigo.rect.centerx - TAM_COLETAVEL // 2,
-            inimigo.rect.centery - TAM_COLETAVEL // 2))
-
-
 def salvar_jogo():
     if slot_atual is None:  # nenhum save escolhido, não há onde gravar
         return
