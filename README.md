@@ -99,7 +99,7 @@ Inventário do player
 
 ## 1. Visão geral do projeto
 
-O Vetor Zero é um jogo de estilo metroidvania 2D de ação e plataforma feito em Python com a biblioteca Pygame. Você controla o Bullseye, um pistoleiro ciborgue, por um mapa de salas conectadas, enfrentando inimigos, pegando itens e módulos equipáveis para chegar até um chefe.
+O Vetor Zero é um jogo de estilo metroidvania 2D de ação e plataforma feito em Python com a biblioteca Pygame. Você controla o Bullseye, um pistoleiro ciborgue, por um mapa de salas conectadas, enfrentando inimigos, pegando itens e módulos equipáveis para chegar até um chefe, chamado de Beliarius Leal Duardo.
 
 A gente tentou seguir uma ideia simples desde o começo: cada arquivo cuida de uma responsabilidade. Por exemplo: os arquivos do player, dos inimigos e das salas ficam separados, e o `main.py` junta tudo e faz o jogo rodar.
 
