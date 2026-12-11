@@ -289,7 +289,13 @@ Com esse exemplo dá para perceber um padrão: as classes guardam o seu próprio
 
 ## Ferramentas Utilizadas
 - Linguagem usada: Python.
-- Bibliotecas: Pygame, math, os, pathlib, random e sys.
+- Bibliotecas:
+- - **Pygame:** é a biblioteca principal do projeto. Utilizamos para criar a janela do jogo, receber os comandos do jogador, desenhar os elementos na tela, controlar as animações, reproduzir sons e trabalhar com colisões.
+- **math:** utilizamos para realizar cálculos necessários para a lógica do jogo, como cálculos de ângulos e distâncias.
+- **os:** usamos para interagir com o sistema operacional e trabalhar com arquivos e pastas do jogo.
+- **pathlib:** utilizamos para facilitar a criação e a manipulação de caminhos, permitindo localizar arquivos do projeto, como imagens, fontes e outros recursos.
+- **random:** usamos para gerar valores aleatórios, como a variação nos ataques e a quantidade de sucatas deixadas pelos inimigos.
+- **sys:** utilizamos para acessar informações e argumentos da inicialização do programa, permitindo, por exemplo, identificar a opção `--dev` e ativar o modo de desenvolvimento.
 
 ---
 
@@ -309,8 +315,13 @@ Com esse exemplo dá para perceber um padrão: as classes guardam o seu próprio
 - Tuplas: Usadas principalmente quando passamos uma sequencia de indices ou constantes que não devem ser alteradas, tuplas garantem mais isso do que listas e são mais leves também
 - Funções: Organizam o código como nunca antes visto, da pra segmentar em blocos todos códigos dos arquivos que fazem parte do jogo deixando assim mais organizado, bem estruturado e limpo os códigos. 
 - Dicionários: Podem servir para listar itens por meio de simbolos ou valores, facilitam na construção do código de modo geral.
-- Recursão: 
-- POO (Programação Orientada à Objetos)
+- POO (Programação Orientada à Objetos) : Os principais conceitos aplicados foram:
+
+Classes e objetos: criamos classes como Player, Sala, Mapa, Inimigo e Colecionavel para representar os elementos do jogo e seus comportamentos.
+
+Herança: utilizamos classes-base para compartilhar características e comportamentos. Por exemplo, os diferentes tipos de inimigos herdam da classe Inimigo, assim como os itens herdam da classe Colecionavel.
+
+Atributos e métodos: cada classe possui seus próprios dados e ações. Por exemplo, o Player possui atributos relacionados à vida e à posição, além de métodos para receber dano e realizar outras ações.
 
 ---
 
