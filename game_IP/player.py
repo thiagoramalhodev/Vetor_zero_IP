@@ -23,65 +23,53 @@ from settings import (COR_PLAYER, GRAVIDADE, VEL_PULO, LARGURA, VEL_MAX_QUEDA,
 
 # (adicionado por everton para desenhar o player)
 PASTA_PLAYER = Path(__file__).parent / "assets" / "player"
-# None = tamanho original; se ficar grande demais, coloque um número, ex.: 48
-ALTURA_SPRITE = None
-# True mostra o retângulo de colisão por cima do sprite (útil para ajustar)
-MOSTRAR_HITBOX = False
+ALTURA_SPRITE = None # serve para mudar a altura do sprite, como n queremos agr deixamos em none.
+MOSTRAR_HITBOX = False # so um indicador de hitbox para ajudar em testes.
 
-# nome: (arquivo, nº de frames, fps, repete?)
-ANIMACOES = {
-    "idle":         ("idle.png",         8, 6,  True),
-    "idle_esq":     ("idle_esq.png",     8, 6,  True),
-    "run_right":    ("run_right.png",    6, 11, True),
-    "run_left":     ("run_left.png",     6, 11, True),
-    "run":          ("run.png",          8, 12, True),
+ANIMACOES = { # indexa as ações (animações) do player para ser usado ao longo do código
+    "idle": ("idle.png", 8, 6, True),
+    "idle_esq": ("idle_esq.png", 8, 6, True),
+    "run_right": ("run_right.png", 6, 11, True),
+    "run_left": ("run_left.png", 6, 11, True),
+    "run": ("run.png", 8, 12, True),
     "blade_attack": ("blade_attack.png", 6, 22, False),
-    "shoot":        ("shoot.png",        6, 20, False),
-    "roll":         ("roll.png",         6, 15, False),
-    "jump":         ("jump.png",         6, 11, False),
-    "wall_climb":   ("wall_climb.png",   6, 10, True),
+    "shoot": ("shoot.png", 6, 20, False),
+    "roll": ("roll.png", 6, 15, False),
+    "jump": ("jump.png", 6, 11, False),
+    "wall_climb": ("wall_climb.png", 6, 10, True),
     "grapple_roll": ("grapple_roll.png", 6, 12, False),
 }
+ 
+ANIMS_SEM_ESPELHAR = {"idle_esq", "run_left"} # simplemente as animações para esquerda e direita para evitar espelhamento
 
-# Animações que já foram desenhadas olhando para a esquerda (não devem ser espelhadas)
-ANIMS_SEM_ESPELHAR = {"idle_esq", "run_left"}
-
-# Animações ancoradas à esquerda do frame (para o ataque/tiro se estender à frente sem deslocar o corpo)
-# Valor = posição X do centro do corpo no frame original voltado para a direita
-ANIMS_CENTRO_X = {
+ANIMS_CENTRO_X = { # serve somente para fazer uma distinção das animações que se deslocam para frente do corpo com o proprio corpo do personagem
     "blade_attack": 32,
     "shoot": 32,
 }
 
-# Altura alvo do personagem (em px) para manter todas as animações na mesma escala (ex.: idle 62px -> 46px)
+# altura do personagem usada como referencia para a altura das outras coisas
 ALTURA_PERSONAGEM_ALVO = 46
 
 # controles do combate (tuplas para facilitar trocar/adicionar teclas)
 # atirar (o botão esquerdo do mouse também atira)
 TECLAS_TIRO = (pg.K_j,)
-TECLAS_RECARGA = (pg.K_r,)         # recarregar manualmente
-# a mira não tem tecla: o player atira para o lado que está olhando e a mira automática
-# (estilo Dead Cells) corrige a direção quando tem inimigo na frente, mais alto ou mais baixo
+TECLAS_RECARGA = (pg.K_r,) # recarregar manualmente
+# a mira funciona de forma automatica analogamente ao dead cells, ai para isso é determinado um angulo de
+# escopo para a mira cravar nos inimigos
 
-
-# bala do revólver ultrassônico do Bullseye.
-# além do dano, cada bala carrega uma descarga EMP que enche a "sobrecarga" do inimigo
-# (quando a barra enche, o inimigo fica atordoado e pode ser executado - lógica no inimigos.py)
-# as coordenadas são as da sala atual (as mesmas do player).
+# aq entra na logica de projetil do Bullseye, ele ate deveria ter mais um logica de sobrecarga de dano nos inimigos que
+#possibilitaria executar eles mas, mt trampo bro.
 class ProjetilPlayer:
     def __init__(self, x, y, direcao):
-        self.pos = pg.Vector2(x, y)  # posição exata (float)
-        # direcao é um vetor unitário (reto ou apontando para o alvo da mira automática)
-        self.vel = pg.Vector2(direcao) * VEL_TIRO
-        self.rect = pg.Rect(0, 0, TAM_TIRO, TAM_TIRO)
+        self.pos = pg.Vector2(x, y) # posição do projetil
+        self.vel = pg.Vector2(direcao) * VEL_TIRO # velocidade do pojetil
+        self.rect = pg.Rect(0, 0, TAM_TIRO, TAM_TIRO) # o formato do projetil
         self.rect.center = (round(x), round(y))
-        # quando zera a bala some (define o alcance)
-        self.tempo_vida = TEMPO_VIDA_TIRO
-        self.ativo = True  # quando vira False o player remove da lista
+        self.tempo_vida = TEMPO_VIDA_TIRO # tempo que o projetil dura ao ser disparado
+        self.ativo = True # indica o tiro ou n
 
-    # move a bala e testa colisões. retorna o ponto de impacto (para o faiscado) ou None.
-    # não tem limite de sala: a bala some pelo tempo de vida ou ao bater em algo
-    # (os sólidos que vêm do mapa.colisoes() já incluem os das salas de cima/baixo).
+    # aqui o update serve para toda logica de atualizar os dados do game, aqui principalmente para o tiro do jogador
+    # ao acertar um inimigo por exemplo, isso é atualizado e retornado.
     def update(self, dt, solidos, inimigos):
         self.tempo_vida -= dt
         if self.tempo_vida <= 0:
@@ -91,19 +79,19 @@ class ProjetilPlayer:
         self.pos += self.vel * dt
         self.rect.center = (round(self.pos.x), round(self.pos.y))
 
-        # bateu em parede/chão/teto (plataformas atravessáveis não param a bala)
+        # os projeteis atravessas paredes
         for s in solidos:
             if self.rect.colliderect(s):
                 self.ativo = False
                 return pg.Vector2(self.rect.center)
 
-        # acertou um inimigo
+        # logica para caso acerte um inimigo
         for inimigo in inimigos:
-            if inimigo.vivo and self.rect.colliderect(inimigo.rect):
+            if inimigo.vivo and self.rect.colliderect(inimigo.rect): # se inimigo estiver vivo ai vamos aplicar dano ou dano critica a depender da chance do critico.
                 critico = random.random() < CHANCE_CRITICO
                 dano = DANO_TIRO * MULT_CRITICO if critico else DANO_TIRO
                 inimigo.receber_dano(dano, critico)
-                # descarga EMP: só funciona se o inimigo já tiver a barra de sobrecarga implementada
+                # a logica do hasattribute aqui serviria para o bglh de sobrecarga q n foi implementado
                 if hasattr(inimigo, "receber_sobrecarga"):
                     inimigo.receber_sobrecarga(SOBRECARGA_TIRO)
                 self.ativo = False
@@ -115,7 +103,7 @@ class ProjetilPlayer:
         self.rect.move_ip(dx, dy)
 
     def draw(self, tela, deslocamento=(0, 0)):
-        # rastro curto atrás da bala + núcleo claro (placeholder até ter sprite)
+        # design da bala
         pos_tela = self.pos + deslocamento
         rastro = pos_tela - self.vel.normalize() * 7
         pg.draw.line(tela, COR_TIRO, rastro, pos_tela, 2)
@@ -136,18 +124,18 @@ class Player:
         # vai ser usado para velocidade e representa a velocidade atual
         self.vel = pg.Vector2(0, 0)
         self.velocidade = 150
-        self.no_chao = False  # identificar pulo ou n
-        self.na_plataforma = False  # vai se tornar verdadeiro quando o objeto for atravessável
+        self.no_chao = False # identificar pulo ou n
+        self.na_plataforma = False # vai se tornar verdadeiro quando o objeto for atravessável
         self.tempo_descer = 0
         self.pulo_antes = False
         self.w_antes = False
-        self.direcao = 1  # identificação de direita e esquerda do personagem
-        self.tempo_coyote = 0  # tempo de pulo coyote, o coyote time basicamente é uma mecânica classica de jogos plataforma para ajudar na jogabilidade
+        self.direcao = 1 # identificação de direita e esquerda do personagem
+        self.tempo_coyote = 0 # tempo de pulo coyote, o coyote time basicamente é uma mecânica classica de jogos plataforma para ajudar na jogabilidade
         # evita que o jogador caia da plataforma toda vez que vai tentar pular na borda
-        self.dashando = False  # identificar se esta no dash ou n
-        self.tempo_dash = 0  # o tempo do dash
-        self.dash_cooldown = 0  # tempo de cooldown após o dash
-        self.dash_disponivel = True  # checar se pode dashar
+        self.dashando = False # identificar se esta no dash ou n
+        self.tempo_dash = 0 # o tempo do dash
+        self.dash_cooldown = 0 # tempo de cooldown após o dash
+        self.dash_disponivel = True # checar se pode dashar
         # mesma logica do pulo para não dar varios de uma vez so de segurar o botão (A ou D e SHIFT).
         self.dash_antes = False
         self.direcao_dash = 1
@@ -155,76 +143,68 @@ class Player:
         self.pulando = False
         self.vida_maxima = VIDA_MAXIMA
         self.vida = VIDA_MAXIMA
-        self.armadura = 0  # durabilidade da armadura: quantos golpes ela ainda aguenta
-        # vira True quando a armadura acaba, o main mostra o texto
+        self.armadura = 0 # durabilidade da armadura
+        # vira True quando a armadura acaba, o main mostra o texto indicando
         self.armadura_quebrou = False
-        # contorno e sprite azulado de cada frame, calculados uma vez só
-        self.cache_armadura = {}
+        self.cache_armadura = {} # contorno e sprite azulado de cada frame
         self.vivo = True
         self.tempo_invencivel = 0
         self.tempo_buffer_pulo = 0
-        # o main.py faz o respawn (e troca de sala, se precisar)
+        # o main.py faz o respawn e troca de sala se precisar
         self.respawn_pendente = False
-        self.voando = False  # voo de desenvolvimento (tecla 0, só com --dev)
+        self.voando = False # voo do modo dev
 
-        # habilidades liberadas pelos itens (valem a partida inteira, inclusive
-        # depois de cair, morrer ou trocar de sala)
+        # habilidades liberadas pelos modulos descriptografados
         self.tem_gancho = False
         self.tem_garras = False
-        # gancho: ponto da argola (None = solto) e comprimento atual da corda
+        # gancho e comprimento atual da corda
         self.gancho = None
         self.comprimento_corda = 0
-        # cada vez que segura E só vale uma conexão: soltar (ou perder a corda)
-        # exige soltar E e apertar de novo, para não pular sozinho de argola em argola
+        # a logica é basicamente para assegurar que o E foi apertado e esta sendo segurado para funcionar o grappling hook
         self.e_usado = False
         # depois de soltar a corda, o impulso horizontal continua até pousar
         self.impulso = False
-        # garras: lado da parede em que está agarrado (-1 esquerda, 1 direita, 0 nenhum)
+        # parte de garras que funciona na esquerda e direita
         self.agarrado = 0
         self.tempo_sem_agarre = 0
 
-        # ---------------- combate: revólver ----------------
-        self.mira = pg.Vector2(1, 0)  # direção do tiro (vetor unitário)
-        # inimigo em que a mira automática travou (ou None)
-        self.alvo_mira = None
+        # partes do combate de revolver
+        self.mira = pg.Vector2(1, 0) # direção do tiro
+        self.alvo_mira = None # inimigo em que a mira automática travou
         self.municao_max = MUNICAO_MAX
         self.municao = MUNICAO_MAX
         self.recarregando = False
-        self.tempo_recarga = 0  # tempo que falta para terminar a recarga
-        self.cooldown_tiro = 0  # tempo que falta para poder atirar de novo
-        self.tiro_antes = False  # mesma lógica do pulo: um tiro por aperto
+        self.tempo_recarga = 0 # tempo que falta para terminar a recarga
+        self.cooldown_tiro = 0 # tempo que falta para poder atirar de novo
+        self.tiro_antes = False # mesma lógica do pulo: um tiro por aperto
         self.recarga_antes = False
-        self.projeteis = []  # balas do player que estão voando
-        self.impactos = []  # faiscados de impacto: [posição, tempo restante]
+        self.projeteis = [] # balas do player que estão voando
+        self.impactos = [] # faiscados de impacto que guardam a posição e o tempo de animação
 
-        # ---------------- combate: lâmina ----------------
-        self.lamina_antes = False  # um golpe por clique no botão direito
-        # captura clique direito via evento (funciona em touchpad)
+        self.lamina_antes = False # um golpe por clique no botão direito, captura clique direito via evento
         self.lamina_clique_evento = False
-        # passo atual do combo (0, 1 ou 2; no 3º zera e entra em cooldown)
-        self.lamina_combo = 0
-        # qual dos 3 cortes está sendo desenhado e aplicado (1, 2 ou 3)
-        self.lamina_golpe = 1
-        self.lamina_tempo = 0  # tempo restante do golpe ativo e do feixe visual
-        self.lamina_intervalo = 0  # tempo mínimo até poder dar o próximo golpe do combo
-        self.lamina_janela = 0  # tempo restante para continuar o combo antes de resetar
-        self.lamina_cooldown = 0  # tempo de espera maior após completar os 3 golpes
-        self.lamina_buffer = False  # guarda clique feito pouco antes do golpe atual acabar
-        self.lamina_direcao = 1  # lado em que o corte atual foi feito
-        self.lamina_acertados = set()  # inimigos já atingidos pelo golpe atual
-        self.pedido_hitstop = 0  # duração de hit stop pedida ao main quando um golpe acerta
+        self.lamina_combo = 0 # o combo é uma sequencia de 3 ataques que o jogador pode fazer de forma rapida, ai dps desses 3 ataques tem uma demora.
+        self.lamina_golpe = 1 # diferencia a ordem dos golpes.
+        self.lamina_tempo = 0 # tempo restante do golpe ativo e do feixe visual
+        self.lamina_intervalo = 0 # tempo mínimo até poder dar o próximo golpe do combo
+        self.lamina_janela = 0 # tempo restante para continuar o combo antes de resetar
+        self.lamina_cooldown = 0 # tempo de espera maior após completar os 3 golpes
+        self.lamina_buffer = False # guarda clique feito pouco antes do golpe atual acabar
+        self.lamina_direcao = 1 # lado em que o corte atual foi feito
+        self.lamina_acertados = set() # inimigos já atingidos pelo golpe atual guardados num set dado que cada inimigo é uma entidade diferente no jogo.
+        self.pedido_hitstop = 0 # a lentidão apos um hit com a lamina que é repassado para a main
 
         # carrega todas as animações existentes em assets/player, alinhando escala e linha dos pés
         self.anims = {}
-        self.pes_y = {}       # linha dos pés (bottom) específica de cada animação
-        self.centros_x = {}   # centro horizontal do corpo dentro do frame (voltado para a direita)
+        self.pes_y = {} # linha dos pés específica de cada animação, serve de referencial
+        self.centros_x = {} # centro horizontal do corpo dentro do frame, serve de referencial
         for nome, (arquivo, n, fps, loop) in ANIMACOES.items():
-            caminho = PASTA_PLAYER / arquivo
-            if not caminho.exists():
+            caminho = PASTA_PLAYER / arquivo # itera as ações e itera nas imagens para gerar as animações 
+            if not caminho.exists(): # evita da erros caso não exista o caminho pra pasta
                 continue
-            frames = load_strip(str(caminho), n)
+            frames = load_strip(str(caminho), n) # carrega os frames
 
-            # normaliza sprites com personagem muito maior que o padrão (ex.: idle.png tem 62px vs 46px)
+            # normaliza a altura dos sprites
             alt_personagem = max((f.get_bounding_rect().height for f in frames), default=0)
             escala = 1.0
             if ALTURA_SPRITE:
@@ -233,13 +213,7 @@ class Player:
                 escala = ALTURA_PERSONAGEM_ALVO / alt_personagem
 
             if abs(escala - 1.0) > 0.01:
-                frames = [
-                    pg.transform.scale(
-                        f, (max(1, round(f.get_width() * escala)),
-                            max(1, round(f.get_height() * escala)))
-                    )
-                    for f in frames
-                ]
+                frames = [pg.transform.scale(f, (max(1, round(f.get_width() * escala)), max(1, round(f.get_height() * escala)))) for f in frames]
 
             self.anims[nome] = Animation(frames, fps=fps, loop=loop)
             self.pes_y[nome] = max((f.get_bounding_rect().bottom for f in frames), default=frames[0].get_height())
